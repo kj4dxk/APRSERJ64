@@ -73,6 +73,20 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val weatherAlerts=WeatherAlerts({settings.getProperty(it)},scope,network)
     val activity=ActivityAlerts(directory) {settings.getProperty(it)}
     val groups=GroupMembership(directory) {settings.getProperty(it)}
+    private val hotgJoinLock=kotlinx.coroutines.sync.Mutex()
+    suspend fun joinHotg(account:String):String {
+        hotgJoinLock.lock()
+        try {
+            val last=database.rows(account,"ANSRVR").lastOrNull {it.outgoing && it.body in listOf("J HOTG","U HOTG")}
+            if(last?.body=="J HOTG" && last.status in setOf("QUEUED","SENDING","WAITING")) return "Join request pending"
+            val membership=groups.entries.value.firstOrNull {it.group=="HOTG"}
+            if(last?.body!="U HOTG" && settings.getProperty("groups.server")=="ANSRVR" &&
+                membership?.state=="Confirmed member" && System.currentTimeMillis()-membership.time in 0 until 12*60*60_000L)
+                return "Membership confirmed"
+            queueGroupCommand(account,"ANSRVR","HOTG",AprsServices.group("J","HOTG"))
+            return "Quiet join queued for ANSRVR"
+        } finally {hotgJoinLock.unlock()}
+    }
     private val kioskReplies=java.util.concurrent.ConcurrentHashMap<String,Long>()
     val archive=StationArchive(directory,scope) {settings.getProperty(it)}
     private val positionCandidates=MutableStateFlow<List<AprsStation>>(emptyList())

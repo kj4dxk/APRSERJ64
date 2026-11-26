@@ -8,6 +8,7 @@ import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.aprsfoundation.core.*
 
@@ -22,8 +23,16 @@ internal fun groupIn(row:ChatRow,server:String):String? {
     }
     return group?.uppercase()?.takeIf(announcementGroup::matches)
 }
-@Composable internal fun GroupChatPanel(model:AppModel,account:String,rows:List<ChatRow>,initialGroup:String,stationMenu:(String)->List<ContextMenuItem>,close:()->Unit) {
-    val server=model.settings.getProperty("groups.server")
+internal suspend fun AppModel.queueGroupCommand(account:String,server:String,group:String,command:String,leaveAfter:Boolean=false) {
+    val commands=if(leaveAfter) listOf(command,AprsServices.group("U",group)) else listOf(command)
+    database.enqueueParts(account,server,commands,internetOnly=true)
+    if(server!=settings.getProperty("groups.server")) return
+    val saved=names(settings.getProperty("groups.names"))
+    if(command.startsWith("J ") && group !in saved) updateFeature("groups.names",encodedNames(saved+group))
+    if(leaveAfter || command.startsWith("U ")) updateFeature("groups.names",encodedNames(saved-group))
+}
+
+@Composable internal fun GroupChatPanel(model:AppModel,account:String,rows:List<ChatRow>,initialGroup:String,stationMenu:(String)->List<ContextMenuItem>,server:String=model.settings.getProperty("groups.server"),fixedRoom:Boolean=false,close:()->Unit) {
     var group by remember(initialGroup) {mutableStateOf(initialGroup)}
     var body by remember(group){mutableStateOf("")}
     val entries by model.groups.entries.collectAsState()
@@ -36,18 +45,14 @@ internal fun groupIn(row:ChatRow,server:String):String? {
         if(busy)return
         busy=true
         scope.launch {try {
-            val commands=if(leaveAfter) listOf(command,"U "+group) else listOf(command)
-            model.database.enqueueParts(account,server,commands,internetOnly=true)
+            model.queueGroupCommand(account,server,group,command,leaveAfter)
             if(command.startsWith("CQ "))body=""
-            val saved=names(model.settings.getProperty("groups.names"))
-            if(command.startsWith("J ") && group !in saved)model.updateFeature("groups.names",encodedNames(saved+group))
-            if(leaveAfter || command.startsWith("U "))model.updateFeature("groups.names",encodedNames(saved-group))
         }
             catch(_:Exception){model.error.value="Unable to queue the group command"} finally {busy=false}}
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        HelpTextButton("Return to messages",onClick=close){HelpText("Back to messages")}
-        independent?.let {service->
+        if(!fixedRoom) HelpTextButton("Return to messages",onClick=close){HelpText("Back to messages")}
+        independent?.takeUnless {fixedRoom}?.let {service->
             HelpTextButton("Switch group service",onClick={useIndependent=!useIndependent}){HelpText(if(useIndependent) "Open "+server else "Open "+model.settings.getProperty("groups.peer_name"))}
             if(useIndependent){
                 val state by service.view.collectAsState()
@@ -64,9 +69,11 @@ internal fun groupIn(row:ChatRow,server:String):String? {
             }
         }
         HelpText("Group chat · "+server+" · Internet only")
-        HelpField("Announcement group name",group,{group=it.uppercase()},label={HelpText("Group")})
-        HelpTextButton("APRS Thursday group",onClick={group="HOTG"}){HelpText("APRS Thursday · HOTG")}
-        val membership=entries.firstOrNull {it.group==group}
+        if(fixedRoom) HelpText("APRS Thursday · HOTG") else {
+            HelpField("Announcement group name",group,{group=it.uppercase()},label={HelpText("Group")})
+            HelpTextButton("APRS Thursday group",onClick={group="HOTG"}){HelpText("APRS Thursday · HOTG")}
+        }
+        val membership=entries.firstOrNull {it.group==group && server==model.settings.getProperty("groups.server")}
         val now by produceState(System.currentTimeMillis()) {while(true){value=System.currentTimeMillis();kotlinx.coroutines.delay(60_000)}}
         if(membership?.state=="Confirmed member") {
             val minutesLeft=(membership.time+12*60*60_000L-now)/60_000
@@ -74,9 +81,17 @@ internal fun groupIn(row:ChatRow,server:String):String? {
         } else HelpText(membership?.state ?: "Membership unconfirmed")
         if(server=="CQSRVR") HelpText("CQSRVR expires membership after 12 hours of inactivity. CQ announcements are limited to one per group every 30 minutes.")
         val ready=!busy && AprsProtocol.validCallsign(account)
-        for((action,label) in listOf("?" to "Discover groups","L" to "Membership list","J" to "Join","U" to "Leave")) {
-            val named=action in listOf("J","U")
-            HelpTextButton(label,enabled=ready && (!named || validGroup),onClick={send(AprsServices.group(action,if(named)group else ""))}){HelpText(label)}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            for((action,label) in listOf("?" to "Discover groups","L" to "Membership list","J" to "Join","U" to "Leave")) {
+                val named=action in listOf("J","U")
+                HelpTextButton(label,enabled=ready && (!named || validGroup),onClick={send(AprsServices.group(action,if(named)group else ""))}){HelpText(label)}
+            }
+            if(server=="ANSRVR"){
+                HelpTextButton("Show the group directory with descriptions",enabled=ready,onClick={send("D")}){HelpText("Group directory")}
+                for((action,label) in listOf("?" to "Member count","D" to "Group details","K" to "Keep alive")){
+                    HelpTextButton(label,enabled=ready && validGroup,onClick={send(AprsServices.group(action,group))}){HelpText(label)}
+                }
+            }
         }
         val messages=rows.filter {groupIn(it,server)==group || it.peer==server && groupIn(it,server)==null}.takeLast(100)
         val unread=messages.filter {it.unread}

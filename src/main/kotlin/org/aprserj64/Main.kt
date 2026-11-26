@@ -142,6 +142,8 @@ fun main(args: Array<String>) {
     }
     val showStations=remember(settingsRevision){model.settings.getProperty("display.stations_visible","true").toBoolean()}
     var focusChat by remember {mutableStateOf(0)}
+    var hotgWindowRequest by remember(account,demo){mutableStateOf(0)}
+    var hotgStatus by remember(account,demo){mutableStateOf("")}
     val showChat=remember(settingsRevision){model.settings.getProperty("display.chat_visible","true").toBoolean()}
     var listMenu by remember {mutableStateOf(false)}
     fun openTool(page:String) {toolPage=page;toolRequest++;tools=true}
@@ -282,7 +284,14 @@ fun main(args: Array<String>) {
                         CommandGroup("Diagnostics"){Command("Packet monitor…",icon=AppIcons.Search){packetMonitor=true}}
                     }
                     "Messages" -> {
-                        CommandGroup("Conversation"){Command("Read / send",icon=AppIcons.Send){focusChat++;if(!showChat) saveFlag("display.chat_visible",true)};Command("Send email",icon=AppIcons.Send){openTool("Email")}}
+                        CommandGroup("Conversation"){
+                            Command("Read / send",icon=AppIcons.Send){focusChat++;if(!showChat) saveFlag("display.chat_visible",true)}
+                            Command("Send email",icon=AppIcons.Send){openTool("Email")}
+                            Command("Join HOTG",enabled=AprsProtocol.validCallsign(account)){
+                                scope.launch {hotgStatus=try {model.joinHotg(account)} catch(_:Exception){"Unable to queue the HOTG join request"}}
+                                hotgWindowRequest++
+                            }
+                        }
                         CommandGroup("Broadcast"){Command("Groups"){openTool("Groups")};Command("Bulletins"){openTool("Bulletins")}}
                     }
                     "Screen" -> {
@@ -399,6 +408,14 @@ fun main(args: Array<String>) {
         }
     }
     tracking.toList().forEach {call->key(call) {TrackingWindow(model,call,::stationMenu) {tracking.remove(call)}}}
+    if(hotgWindowRequest>0) Window(icon=AppIcon.window,title="HOTG · ANSRVR",onCloseRequest={hotgWindowRequest=0},
+        state=rememberWindowState(width=580.dp,height=660.dp)) {
+        LaunchedEffect(hotgWindowRequest){window.toFront();window.requestFocus()}
+        MaterialTheme(colors=applicationColors(model)){Surface {Column(Modifier.fillMaxSize().padding(16.dp)){
+            if(hotgStatus.isNotEmpty()) HelpText(hotgStatus)
+            GroupChatPanel(model,account,rows,"HOTG",::stationMenu,server="ANSRVR",fixedRoom=true){hotgWindowRequest=0}
+        }}}
+    }
     if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate) {tools=false}
     if(settings) ConnectionDialog(model) {settings=false}
     if(preferences) PreferencesDialog(model,preferencesPage,preferencesRequest,onNavigate=::navigate) {preferences=false}
@@ -680,7 +697,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
 @Composable private fun ChatPanel(account: String, peer: String?, select: (String?)->Unit, all: List<ChatRow>,model: AppModel,modifier: Modifier,focusRequest:Int,stationMenu:(String)->List<ContextMenuItem>,hide:()->Unit) {
     var sms by remember(peer) {mutableStateOf<String?>(null)}
     var groupChat by remember(peer) {mutableStateOf<String?>(null)}
-    groupChat?.let {group->Column(modifier.padding(12.dp)){GroupChatPanel(model,account,all,group,stationMenu){groupChat=null}};return}
+    groupChat?.let {group->Column(modifier.padding(12.dp)){GroupChatPanel(model,account,all,group,stationMenu,
+        server=if(peer=="ANSRVR") peer else model.settings.getProperty("groups.server")){groupChat=null}};return}
     sms?.let {initial->Column(modifier.padding(12.dp)){SmsPanel(account,model,all,initial){sms=null}};return}
     val groupServer=model.settings.getProperty("groups.server")
     fun openRow(row:ChatRow){
@@ -744,6 +762,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             } }
         } else {
             HelpText("As ${account.ifBlank {"—"}}",fontSize=12.sp,color=Muted)
+            if(peer=="ANSRVR") Command("ANSRVR commands"){groupChat="HOTG"}
             HelpTextButton(UiHelp.action(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"}),onClick={deliveryOptions=!deliveryOptions}) {HelpText(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"})}
             if(deliveryOptions) {
                 ChoiceMenu("Send via",chatOptions.route,listOf("best" to "Automatic (recommended)","rf" to "Radio only","is" to "Internet only"),Modifier.fillMaxWidth()) {route->scope.launch {val next=chatOptions.copy(route=route);model.database.saveOptions(account,peer,next);chatOptions=next}}

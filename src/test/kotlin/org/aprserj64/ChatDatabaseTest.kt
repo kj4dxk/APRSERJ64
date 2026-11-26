@@ -7,6 +7,22 @@ import kotlinx.coroutines.*
 import org.aprsfoundation.core.*
 
 class ChatDatabaseTest {
+    @Test fun hotgShortcutQueuesOneQuietJoinToAnsrvr():Unit=runBlocking {
+        val home=Files.createTempDirectory("hotg-shortcut");PortableHome.prepare(home)
+        val settings=SettingsStore(home);settings.values.setProperty("groups.server","CQSRVR");settings.save()
+        val model=AppModel(home)
+        try {
+            coroutineScope {repeat(2){launch {model.joinHotg("N0TEST")}}}
+            val join=model.database.rows("N0TEST").single()
+            assertEquals("ANSRVR",join.peer);assertEquals("J HOTG",join.body)
+            assertEquals("CQSRVR",model.settings.getProperty("groups.server"))
+            for(command in listOf("D","? HOTG","D HOTG","K HOTG","U HOTG"))
+                model.queueGroupCommand("N0TEST","ANSRVR","HOTG",command)
+            model.joinHotg("N0TEST")
+            assertEquals(listOf("J HOTG","D","? HOTG","D HOTG","K HOTG","U HOTG","J HOTG"),
+                model.database.rows("N0TEST","ANSRVR").map {it.body})
+        } finally {model.close()}
+    }
     @Test fun inboundMultipartOrderingAndConflicts():Unit=runBlocking {
         ChatDatabase(Files.createTempDirectory("multipart-rx").resolve("chats.sqlite")).use {db->
             suspend fun part(index:Int,body:String){db.receive("N0CALL",AprsMessage("N1CALL","N0CALL","("+index+"/3) "+body,"J2XY"+index))}

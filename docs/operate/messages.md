@@ -1,5 +1,7 @@
 # Messages and conversations
 
+**Messages → Join HOTG**, beside **Send email**, opens the APRS Thursday chat window and queues a quiet join to ANSRVR over APRS-IS. Use **Send to group** when you want to post. **Member count**, **Group details**, and **Keep alive** apply to the selected group. **Group directory** requests descriptions for all groups. These controls are also available from **ANSRVR commands** in a direct conversation with ANSRVR.
+
 ## Start a conversation
 
 1. Select a station on the map or in the station list. The right panel opens that callsign's conversation.
