@@ -225,6 +225,7 @@ search = ""
 kind = "all"
 sort = "callsign"
 maximum_age_minutes = 30
+restore_stations = true
 symbols = true
 trails = true
 tracking_calls = []

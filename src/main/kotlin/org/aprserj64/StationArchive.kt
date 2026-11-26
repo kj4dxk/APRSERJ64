@@ -7,6 +7,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.aprsfoundation.core.*
 
+internal fun stationVisibleAt(heard:Long,started:Long,now:Long,minutes:Long):Boolean {
+ val limit=minutes*60_000
+ val lifetime=if(started-heard>=limit) 2*limit else limit
+ return now-heard in 0 until lifetime
+}
+
 class StationArchive(private val home: Path,parent: CoroutineScope,private val setting: (String)->String): AutoCloseable {
  val objects=MutableStateFlow<Set<String>>(emptySet())
  val weather=MutableStateFlow<Map<String,AprsWeather>>(emptyMap())
@@ -19,7 +25,10 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
  private val lock=Any()
  private val trackLog=TrackLog(home,setting)
  private val db=DriverManager.getConnection("jdbc:sqlite:${home.resolve("data/stations.sqlite")}")
- private val input=Channel<Pair<String,Long>>(2048)
+ private data class Input(val packet:String,val time:Long,val received:Boolean)
+ private val input=Channel<Input>(2048)
+ private val positions=LinkedHashMap<String,AprsStation>()
+ val startedAt=System.currentTimeMillis()
  private val worker: Job
  init {
   synchronized(lock) {db.createStatement().use {it.execute("PRAGMA journal_mode=WAL");it.execute("PRAGMA busy_timeout=5000")
@@ -28,22 +37,65 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
    it.execute("CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,time INTEGER,packet TEXT)")
   }
   db.createStatement().use {s->s.executeQuery("SELECT time,packet FROM observations ORDER BY id").use {r->while(r.next()) decode(r.getString(2),r.getLong(1))}}
+  loadPositions()
   }
   worker=parent.launch(Dispatchers.IO) {
    for(first in input) {
     // Commit available records together; never delay a quiet feed waiting for a full batch.
-    val batch=ArrayList<Pair<String,Long>>(100);batch.add(first)
+    val batch=ArrayList<Input>(100);batch.add(first)
     while(batch.size<100) {val next=input.tryReceive().getOrNull()?:break;batch.add(next)}
     synchronized(lock) {
      db.autoCommit=false
-     try {batch.forEach {(line,time)->ingest(line,time)};db.commit()}
+     try {batch.forEach {(line,time,received)->ingest(line,time,received)};db.commit()}
      catch(_:Exception) {db.rollback();dropped.value+=batch.size;status.value="Unable to store station history; check free disk space"}
      finally {db.autoCommit=true}
     }
    }
   }
  }
- fun offer(line: String,time: Long=System.currentTimeMillis()) {if(!input.trySend(line to time).isSuccess) dropped.value++}
+ fun offer(line: String,time: Long=System.currentTimeMillis(),received:Boolean=true) {
+  if(!input.trySend(Input(line,time,received)).isSuccess) dropped.value++
+ }
+ private fun loadPositions() {
+  val cutoff=startedAt-2L*1440*60000
+  db.autoCommit=false
+  try {
+   db.createStatement().use {s->
+    val exists=s.executeQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='last_positions'").use {it.next()}
+    s.execute("CREATE TABLE IF NOT EXISTS last_positions(call TEXT PRIMARY KEY,time INTEGER NOT NULL,lat REAL,lon REAL,packet TEXT)")
+    s.execute("CREATE INDEX IF NOT EXISTS last_position_time ON last_positions(time)")
+    if(!exists) {
+     // Older profiles recorded coordinates without the original position packet.
+     s.executeUpdate("""INSERT INTO last_positions(call,time,lat,lon)
+       SELECT call,time,lat,lon FROM (SELECT *,row_number() OVER(PARTITION BY call ORDER BY time DESC,id DESC) AS rank
+       FROM tracks WHERE time BETWEEN $cutoff AND $startedAt) WHERE rank=1 ORDER BY time DESC LIMIT 10000""")
+    }
+    s.executeUpdate("DELETE FROM last_positions WHERE time NOT BETWEEN $cutoff AND $startedAt")
+    s.executeQuery("SELECT * FROM (SELECT call,time,lat,lon,packet FROM last_positions ORDER BY time DESC LIMIT 10000) ORDER BY time").use {rows->
+     while(rows.next()){
+      val call=rows.getString(1)
+      val time=rows.getLong(2)
+      val packet=rows.getString(5)
+      val station=if(packet!=null) AprsProtocol.parse(packet,time)
+        else if(call !in objects.value) AprsStation(call,rows.getDouble(3),rows.getDouble(4),'/','/',"",time) else null
+      if(station!=null) positions[call]=station
+     }
+    }
+   }
+   db.commit()
+  } catch(e:Exception){db.rollback();throw e} finally {db.autoCommit=true}
+ }
+ fun lastPositions():List<AprsStation> = synchronized(lock){positions.values.toList()}
+ private fun rememberPosition(station:AprsStation,line:String) {
+  if((positions[station.callsign]?.heardAtMillis ?: Long.MIN_VALUE)>station.heardAtMillis) return
+  db.prepareStatement("INSERT OR REPLACE INTO last_positions(call,time,lat,lon,packet) VALUES(?,?,?,?,?)").use {
+   it.setString(1,station.callsign);it.setLong(2,station.heardAtMillis);it.setDouble(3,station.latitude)
+   it.setDouble(4,station.longitude);it.setString(5,line);it.executeUpdate()
+  }
+  positions.remove(station.callsign)
+  positions[station.callsign]=station
+  if(positions.size>10000) positions.remove(positions.keys.first())
+ }
  private fun decode(line: String,time: Long): Boolean {
   var observation=false
   val packet=RadioPacket.parse(line)
@@ -54,15 +106,21 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
   AprsObservations.bulletin(line,time)?.let {b->bulletins.value=(bulletins.value.filterNot {it.sender==b.sender && it.destination==b.destination}+b).takeLast(200);observation=true}
   return observation
  }
- private fun ingest(line: String,time: Long)=synchronized(lock) {
+ private fun ingest(line: String,time: Long,received:Boolean)=synchronized(lock) {
   val observation=decode(line,time)
-  AprsProtocol.parse(line,time)?.let {trackLog.record(it)}
+  val station=AprsProtocol.parse(line,time)
+  station?.let {
+   trackLog.record(it)
+   val packet=RadioPacket.parse(line,receiveOnly=true)?.content(receiveOnly=true)
+   if(received && packet?.source==it.callsign && packet.payload.firstOrNull() !in listOf(';',')',':')) rememberPosition(it,line)
+  }
   if(observation) db.prepareStatement("INSERT INTO observations(time,packet) VALUES(?,?)").use {it.setLong(1,time);it.setString(2,line);it.executeUpdate()}
-  if(setting("history.enabled").toBoolean()) AprsProtocol.parse(line,time)?.let {s->
+  if(setting("history.enabled").toBoolean()) station?.let {s->
    db.prepareStatement("INSERT INTO tracks(call,time,lat,lon) VALUES(?,?,?,?)").use {it.setString(1,s.callsign);it.setLong(2,time);it.setDouble(3,s.latitude);it.setDouble(4,s.longitude);it.executeUpdate()}
   }
   revision.value++
   if(revision.value%100==0L) db.createStatement().use {
+   it.executeUpdate("DELETE FROM last_positions WHERE rowid IN (SELECT rowid FROM last_positions ORDER BY time DESC,rowid DESC LIMIT -1 OFFSET 10000)")
    it.executeUpdate("DELETE FROM tracks WHERE id <= (SELECT max(id)-${setting("history.maximum_points").toInt()} FROM tracks)")
    it.executeUpdate("DELETE FROM observations WHERE id <= (SELECT max(id)-10000 FROM observations)")
   }

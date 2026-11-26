@@ -1,5 +1,7 @@
 # Maps, stations and offline use
 
+**Settings → Station display → Restore station positions on startup** is on by default. The map can show the last received positions before APRS-IS or a radio connects. Ages are measured from the original reception time. With a 30-minute station age limit, a station last heard 20 minutes before startup remains visible for 10 minutes. A station already 40 minutes old at startup remains visible for 20 minutes, until its total age reaches 60 minutes. A new position starts the usual 30-minute timer again. The first run after upgrading can recover coordinates from recorded tracks. Subsequent receptions also preserve the APRS symbol and position details.
+
 Open **Settings → Station display → Display units** to choose **Imperial** (the default) or **Metric**, then select **Save**. Weather follows this choice when **Weather units** is set to **Follow display units** in Settings → Weather alerts or in the Weather reports tool. Existing saved weather preferences are kept. Configuration fields and APRS filter expressions use the units shown in their labels and syntax.
 
 Open **Settings → Map appearance → Tile resolution** to choose **Follow Windows** (the default), **Standard (1×)**, or **High resolution (2×)**, then select **Save**. Follow Windows requests standard pdeffenb tiles at 100% display scaling and 512-pixel tiles above 100%, including at 150% and 200%. The manual choices apply regardless of Windows display scaling. All choices show the same map extent.

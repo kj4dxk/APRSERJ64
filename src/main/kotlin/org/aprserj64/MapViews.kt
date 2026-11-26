@@ -49,9 +49,11 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
  return "%s · %s · %.0f° from your position".format(station.callsign,distance,bearing)
 }
 @Composable fun TrackingWindow(model:AppModel,call:String,stationMenu:(String)->List<androidx.compose.foundation.ContextMenuItem> = {emptyList()},dismiss:()->Unit) {
- val stations by model.stations.collectAsState();val revision by model.settingsRevision.collectAsState()
+ val revision by model.settingsRevision.collectAsState()
  var editing by remember {mutableStateOf(false)}
  val preferences=remember(call,revision) {ViewOverrides.settings(model,call)}
+ val age=preferences.getProperty("display.maximum_age_minutes").toLong()
+ val stations by remember(model,age){model.stationsForAge(age)}.collectAsState(emptyList())
  var source by remember {mutableStateOf(preferences.getProperty("map.tile_url"))}
  var zoom by remember {mutableStateOf(preferences.getProperty("map.initial_zoom"))}
  var search by remember {mutableStateOf(preferences.getProperty("display.search"))}
@@ -76,7 +78,7 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
     if(error.isNotEmpty())HelpText(error,color=MaterialTheme.colors.error)
    }
    ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window)) {
-    val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && System.currentTimeMillis()-it.heardAtMillis<=preferences.getProperty("display.maximum_age_minutes").toLong()*60000 && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
+    val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
     key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxWidth(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu) {}}
    }
   }}}

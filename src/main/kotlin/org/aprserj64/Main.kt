@@ -157,7 +157,7 @@ fun main(args: Array<String>) {
     val notices by model.activity.notices.collectAsState()
     val metadata by model.views.stations.collectAsState()
     val filtered=stations.filter {station->
-        station.callsign.contains(search,true) && System.currentTimeMillis()-station.heardAtMillis<=model.settings.getProperty("display.maximum_age_minutes").toLong()*60000 &&
+        station.callsign.contains(search,true) &&
         stationKind(station,kind,metadata,model.archive.objects.value)
     }.let {list->when(sort) {"recent"->list.sortedByDescending {it.heardAtMillis};"distance"->list.sortedBy {AdaptiveBeaconPolicy.distance(AprsFix(model.settings.getProperty("position.latitude").toDouble(),model.settings.getProperty("position.longitude").toDouble(),0),AprsFix(it.latitude,it.longitude,0))};else->list.sortedBy {it.callsign}}}
 

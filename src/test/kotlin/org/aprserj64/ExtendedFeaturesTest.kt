@@ -9,6 +9,45 @@ import org.aprsfoundation.core.*
 import kotlin.test.*
 
 class ExtendedFeaturesTest {
+ @Test fun startupAgeUsesOriginalReceptionTime() {
+  val minute=60000L
+  val boot=100*minute
+  assertTrue(stationVisibleAt(boot-29*minute,boot,boot,30))
+  assertFalse(stationVisibleAt(boot-29*minute,boot,boot+minute,30))
+  assertTrue(stationVisibleAt(boot-45*minute,boot,boot+14*minute,30))
+  assertFalse(stationVisibleAt(boot-45*minute,boot,boot+15*minute,30))
+  assertFalse(stationVisibleAt(boot-60*minute,boot,boot,30))
+  assertFalse(stationVisibleAt(boot+minute,boot,boot+31*minute,30))
+ }
+ @Test fun restartShowsLegacyTracksAndNewReceivedPositionsOffline():Unit=runBlocking {
+  val home=Files.createTempDirectory("station-restart");PortableHome.prepare(home)
+  val now=System.currentTimeMillis()
+  java.sql.DriverManager.getConnection("jdbc:sqlite:${home.resolve("data/stations.sqlite")}").use {db->
+   db.createStatement().use {s->
+    s.execute("CREATE TABLE tracks(id INTEGER PRIMARY KEY,call TEXT,time INTEGER,lat REAL,lon REAL)")
+    for((call,age) in listOf("W1OLD" to 45,"W1OLD" to 40,"W1GONE" to 65))
+     s.executeUpdate("INSERT INTO tracks(call,time,lat,lon) VALUES('$call',${now-age*60000},$age,1)")
+   }
+  }
+  val settings=SettingsStore(home)
+  settings.values.setProperty("history.enabled","false");settings.save()
+  val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+  val archive=StationArchive(home,scope){settings.values.getProperty(it)}
+  archive.offer("W1NEW>APRS:!2832.20N/08114.58W>mobile",now)
+  archive.offer("W1TX>APRS:!2832.20N/08114.58W>local",now,received=false)
+  archive.finish();scope.cancel()
+  val model=AppModel(home)
+  try {
+   withTimeout(10000){while(model.stations.value.size<2) delay(30)}
+   val restored=model.stations.value.associateBy {it.callsign}
+   assertEquals(setOf("W1OLD","W1NEW"),restored.keys)
+   assertEquals(40.0,restored.getValue("W1OLD").latitude)
+   assertEquals(now-40*60000,restored.getValue("W1OLD").heardAtMillis)
+   assertEquals('>',restored.getValue("W1NEW").symbol)
+   assertTrue(model.updateFeature("display.restore_stations","false"))
+   withTimeout(5000){while(model.stations.value.isNotEmpty()) delay(30)}
+  } finally {model.close()}
+ }
  @Test fun persistentTracksObservationsAndExports():Unit=runBlocking {
   val home=Files.createTempDirectory("APRS history test");PortableHome.prepare(home)
   val settings=SettingsStore(home).values

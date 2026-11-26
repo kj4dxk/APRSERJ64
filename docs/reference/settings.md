@@ -228,6 +228,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | `display.kind` | `"all"` | Station type |
 | `display.sort` | `"callsign"` | Station sorting |
 | `display.maximum_age_minutes` | `30` | Station age limit (minutes) |
+| `display.restore_stations` | `true` | Restore station positions on startup |
 | `display.symbols` | `true` | Show APRS symbols |
 | `display.trails` | `true` | Show selected station trail |
 | `display.tracking_calls` | `[]` | Saved tracking windows (up to 8) |

@@ -75,6 +75,14 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val groups=GroupMembership(directory) {settings.getProperty(it)}
     private val kioskReplies=java.util.concurrent.ConcurrentHashMap<String,Long>()
     val archive=StationArchive(directory,scope) {settings.getProperty(it)}
+    private val positionCandidates=MutableStateFlow<List<AprsStation>>(emptyList())
+    private val stationClock=flow {
+        while(currentCoroutineContext().isActive){emit(System.currentTimeMillis());delay(1000)}
+    }.stateIn(scope,SharingStarted.Eagerly,archive.startedAt)
+    internal fun stationsForAge(minutes:Long):Flow<List<AprsStation>> =
+        combine(positionCandidates,stationClock){positions,now->
+            positions.filter {stationVisibleAt(it.heardAtMillis,archive.startedAt,now,minutes)}
+        }.distinctUntilChanged()
     val tactical=TacticalHistory(directory,scope) {settings.getProperty(it)}
     private val queries=QueryResponder(this,scope) {radio}
     val monitor=PacketMonitor(directory,scope)
@@ -106,7 +114,29 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         radio=current;current.attach(client)
         if(AprsProtocol.validCallsign(account.value)) chat=ChatSession(account.value,current,database,scope) {error.value=it}
         radioObserver=scope.launch {
-            launch {combine(current.stations,internetStations,digitalStations) {rf,inet,digital->(rf+inet+digital).distinctBy {it.callsign}}.collect {if(!stress) stations.value=it}}
+            launch {
+                val live=combine(current.stations,internetStations,digitalStations){rf,inet,digital->rf+inet+digital}
+                val remembered=stationClock.map {
+                    if(demo.value) emptyList() else {
+                        val positions=archive.lastPositions()
+                        if(settings.getProperty("display.restore_stations").toBoolean()) positions
+                        else positions.filter {it.heardAtMillis>=archive.startedAt}
+                    }
+                }.distinctUntilChanged()
+                combine(live,remembered){reports,saved->
+                    val latest=LinkedHashMap<String,AprsStation>()
+                    fun include(s:AprsStation) {
+                        if((latest[s.callsign]?.heardAtMillis ?: Long.MIN_VALUE)<s.heardAtMillis) latest[s.callsign]=s
+                    }
+                    reports.forEach(::include)
+                    saved.forEach(::include)
+                    latest.values.toList()
+                }.collect {if(!stress) positionCandidates.value=it}
+            }
+            launch {
+                settingsRevision.map {settings.getProperty("display.maximum_age_minutes").toLong()}.distinctUntilChanged()
+                    .collectLatest {minutes->stationsForAge(minutes).collect {if(!stress) stations.value=it}}
+            }
             launch {current.statuses.collect {portStatuses.value=it}}
         }
         startBeacons(current,account.value)
@@ -200,7 +230,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
                 val position=value.position
                 if(snapshot.getProperty("position.source")!="fixed" && position?.current==true && position.fix.timeMillis!=recordedTime) {
                     recordedTime=position.fix.timeMillis
-                    if(AprsProtocol.validCallsign(call)) archive.offer(BeaconPackets.position(call,position,BeaconFormat()).trimEnd('\r','\n'),position.fix.timeMillis)
+                    if(AprsProtocol.validCallsign(call)) archive.offer(BeaconPackets.position(call,position,BeaconFormat()).trimEnd('\r','\n'),position.fix.timeMillis,received=false)
                 }
             }
         }
@@ -248,7 +278,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         if(direction=="RX" || port=="APRS-IS")scope.launch {radio?.publishServices(port,packet)}
         automation.observe(direction,packet)
         groups.observe(account.value,direction,packet)
-        if(direction=="RX" || port=="APRS-IS") archive.offer(packet)
+        if(direction=="RX" || port=="APRS-IS") archive.offer(packet,received=direction=="RX" && !demo.value)
         if(direction=="RX") {
             val rf=ports.any {it.getProperty("name")==port && it.getProperty("protocol") !in PortPreferences.services && it.getProperty("protocol") !in listOf("NMEA","Weather")}
             views.receive(port,packet,rf=rf);legacyWeather.offer(packet)
@@ -313,6 +343,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             AprsStation("S$i",28.536725 + ((i/100)%100-50)*0.0005,
                 -81.242932+(i%100-50)*0.0005,'/','>',"Synthetic render test",System.currentTimeMillis())
         }
+        positionCandidates.value=stations.value
     }
     suspend fun send(peer: String, text: String) {
         database.enqueue(account.value,peer,text)

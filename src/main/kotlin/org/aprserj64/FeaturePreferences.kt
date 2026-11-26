@@ -24,6 +24,7 @@ object FeaturePreferences {
   BeaconField("display.kind","Station type","all",choices=listOf("all","weather","moving","objects","rf","message-capable","frequency","frequency-issues","telemetry","status","altitude","direct-rf","igates","ambiguous","mic-e")),
   BeaconField("display.sort","Station sorting","callsign",choices=listOf("callsign","recent","distance")),
   BeaconField("display.maximum_age_minutes","Station age limit (minutes)","30",SettingKind.INTEGER),
+  BeaconField("display.restore_stations","Restore station positions on startup","true",SettingKind.BOOLEAN),
   BeaconField("display.symbols","Show APRS symbols","true",SettingKind.BOOLEAN),
   BeaconField("display.trails","Show selected station trail","true",SettingKind.BOOLEAN),
   BeaconField("display.tracking_calls","Saved tracking windows (up to 8)","[]",SettingKind.STRINGS),
