@@ -153,9 +153,13 @@ import java.time.Instant
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {HelpField(UiHelp.field("Minimum zoom"),zoomMin,{zoomMin=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Minimum zoom")},fill=true);HelpField(UiHelp.field("Maximum zoom"),zoomMax,{zoomMax=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Maximum zoom")},fill=true)}
      Row {
       HelpButton(UiHelp.action("Preview"),onClick={runCatching {TilePlan.bands(south.toDouble(),west.toDouble(),north.toDouble(),east.toDouble(),zoomMin.toInt(),zoomMax.toInt()).also {bands->
-       require(bands.sumOf {it.count}<=preferences.getProperty("offline.maximum_tiles").toLong()){"Area exceeds the configured tile limit"}
+       require(bands.sumOf {it.count}<=OfflineDownloadLimits.forStation(model.settings::getProperty).tiles){"Area exceeds the configured tile limit"}
       }}.onSuccess {plan=it;result="${it.sumOf {b->b.count}} tiles"}.onFailure {result=it.message ?: "Check area and zoom range"}}){HelpText("Preview")}
-      HelpButton(UiHelp.action("Download"),onClick={model.offline.downloadArea(plan)},enabled=plan.isNotEmpty()&&!downloading,modifier=Modifier.padding(horizontal=10.dp)){HelpText("Download")}
+      HelpButton(UiHelp.action("Download"),onClick={
+       val w=west.toDouble();val e=east.toDouble()
+       val centerLon=if(w<=e) (w+e)/2 else ((w+e)/2+360)%360-180
+       model.offline.downloadArea(plan,(south.toDouble()+north.toDouble())/2,centerLon)
+      },enabled=plan.isNotEmpty()&&!downloading,modifier=Modifier.padding(horizontal=10.dp)){HelpText("Download")}
       HelpTextButton(UiHelp.action("Cancel download"),onClick={model.offline.cancel()},enabled=downloading){HelpText("Cancel download")}
      }
      HelpText(download)

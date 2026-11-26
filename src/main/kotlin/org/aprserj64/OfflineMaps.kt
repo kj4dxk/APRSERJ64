@@ -151,19 +151,21 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
  fun download(tiles:List<Tile>) {
   download(tiles.size.toLong(),tiles.asSequence())
  }
- internal fun downloadArea(bands:List<TileBand>) {
-  download(bands.sumOf {it.count},sequence {for(b in bands) for(x in b.x) for(y in b.y) yield(Tile(b.z,x,y))})
+ internal fun downloadArea(bands:List<TileBand>,latitude:Double,longitude:Double) {
+  download(bands.sumOf {it.count},spiralTiles(bands,latitude,longitude))
  }
  private fun download(total:Long,tiles:Sequence<Tile>) {
   if(running.value)return
-  require(total<=setting("offline.maximum_tiles").toLong())
-  val url=setting("map.tile_url");val budget=setting("offline.maximum_megabytes").toLong()*1024*1024
+  val limits=OfflineDownloadLimits.forStation(setting)
+  require(total<=limits.tiles)
+  val url=setting("map.tile_url");val budget=limits.bytes
   running.value=true
   job=scope.launch(Dispatchers.IO) {try {
    val folder=home.resolve("cache/offline");Files.createDirectories(folder)
-   var bytesOnDisk=Files.walk(folder).use {stream->stream.filter {Files.isRegularFile(it)}.mapToLong {Files.size(it)}.sum()}
-   var failed=0
-   tiles.forEachIndexed {i,t->
+   var bytesOnDisk=if(budget==Long.MAX_VALUE) 0L else Files.walk(folder).use {stream->stream.filter {Files.isRegularFile(it)}.mapToLong {Files.size(it)}.sum()}
+   var failed=0L
+   var completed=0L
+   for(t in tiles){
     ensureActive();val target=path(url,t)
     if(!Files.exists(target)) {
      try {
@@ -174,10 +176,11 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
       Files.createDirectories(target.parent);val temp=Files.createTempFile(target.parent,"tile-",".tmp")
       try {Files.write(temp,bytes);Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING)}finally{Files.deleteIfExists(temp)}
       bytesOnDisk+=bytes.size
-     }catch(cancelled:CancellationException){throw cancelled}catch(e:IllegalStateException){throw e}catch(_:Exception){failed++}
+     }catch(cancelled:CancellationException){throw cancelled}catch(e:IllegalStateException){throw e}catch(e:java.nio.file.FileSystemException){throw e}catch(_:Exception){failed++}
      delay(150)
     }
-    status.value="${i+1}/$total tiles · $failed failed"
+    completed++
+    status.value="$completed/$total tiles · $failed failed"
    }
    status.value="Download complete: ${total-failed}/$total available"
   }catch(_:CancellationException){status.value="Download cancelled; completed tiles kept"}

@@ -211,22 +211,24 @@ private fun sizeText(bytes:Long):String=when {
                     else radiusTiles(camera.center.latitude,camera.center.longitude,preset.miles,low,high)
                 }
                 val estimate=remember(bands,saved,preview){estimateDownload(bands,saved.orEmpty(),preview)}
-                val limit=p.getProperty("offline.maximum_tiles").toInt()
+                val limits=OfflineDownloadLimits.forStation(model.settings::getProperty)
+                val limit=limits.tiles
                 HelpText("Estimated download  "+sizeText(estimate.bytes)+"   ·   "+estimate.total+" tiles   ·   "+estimate.saved+" already downloaded")
                 if(estimate.total>limit) HelpText("Selection exceeds the $limit tile limit. Reduce the area or zoom range, or change download limits.",color=MaterialTheme.colors.error)
                 else if(saved==null) HelpText("Reading downloaded tiles…")
                 else if(saved!!.isEmpty() && preview.isEmpty()) HelpText("Initial estimate uses 20 KiB per tile until provider samples are available.")
-                if(estimate.bytes>p.getProperty("offline.maximum_megabytes").toLong()*1024*1024)
+                if(estimate.bytes>limits.bytes)
                     HelpText("Estimated transfer exceeds the configured offline storage budget.",color=MaterialTheme.colors.error)
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     HelpButton("Download the framed area",enabled=frame.first>0 && saved!=null && !running && estimate.total<=limit && estimate.total>estimate.saved,
-                        onClick={model.offline.downloadArea(bands)}){HelpText("Download area")}
+                        onClick={model.offline.downloadArea(bands,camera.center.latitude,normalizedLongitude(camera.center.longitude))}){HelpText("Download area")}
                     if(running) HelpTextButton("Keep completed tiles and stop downloading",onClick=model.offline::cancel){HelpText("Cancel download")}
                     if(running || status!="Choose an area to download") HelpText(status)
                 }
                 Row {
                     HelpTextButton("Enter coordinates or select offline-only mode",onClick=openSettings){HelpText("Coordinates and offline settings…")}
-                    HelpTextButton("Set the maximum tiles and storage budget",onClick=openLimits){HelpText("Download limits…")}
+                    if(limit==Long.MAX_VALUE) HelpText("No application download limit for this station")
+                    else HelpTextButton("Set the maximum tiles and storage budget",onClick=openLimits){HelpText("Download limits…")}
                 }
             }
         }}}
