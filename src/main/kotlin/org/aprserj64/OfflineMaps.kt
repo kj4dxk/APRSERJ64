@@ -17,19 +17,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 data class Tile(val z:Int,val x:Int,val y:Int)
 object TilePlan {
  fun region(south:Double,west:Double,north:Double,east:Double,minZoom:Int,maxZoom:Int,limit:Int):List<Tile> {
-  require(listOf(south,west,north,east).all {it.isFinite()} && south in -85.0..85.0 && north in south..85.0 && west in -180.0..180.0 && east in west..180.0)
+  require(east>=west)
+  return tiles(bands(south,west,north,east,minZoom,maxZoom),limit)
+ }
+ internal fun bands(south:Double,west:Double,north:Double,east:Double,minZoom:Int,maxZoom:Int):List<TileBand> {
+  require(listOf(south,west,north,east).all {it.isFinite()} && south in -85.05113..85.05113 && north in south..85.05113 && west in -180.0..180.0 && east in -180.0..180.0)
   require(minZoom in 0..18 && maxZoom in minZoom..18)
-  val result=mutableListOf<Tile>()
+  val result=mutableListOf<TileBand>()
   for(z in minZoom..maxZoom) {
    val n=1 shl z
    fun x(lon:Double)=floor((lon+180)/360*n).toInt().coerceIn(0,n-1)
    fun y(lat:Double)=floor((1-asinh(tan(lat*PI/180))/PI)/2*n).toInt().coerceIn(0,n-1)
    val xa=x(west);val xb=x(east);val ya=y(north);val yb=y(south)
-   require(result.size.toLong()+(xb-xa+1).toLong()*(yb-ya+1)<=limit) {"Area exceeds $limit tiles; reduce its size or zoom range"}
-   for(xx in xa..xb) for(yy in ya..yb) result.add(Tile(z,xx,yy))
+   if(west<=east) result.add(TileBand(z,xa..xb,ya..yb))
+   else if(xa<=xb+1) result.add(TileBand(z,0 until n,ya..yb))
+   else {result.add(TileBand(z,xa until n,ya..yb));result.add(TileBand(z,0..xb,ya..yb))}
   }
   return result
  }
+ internal fun tiles(bands:List<TileBand>,limit:Int):List<Tile> {
+  require(bands.sumOf {it.count}<=limit) {"Area exceeds $limit tiles; reduce its size or zoom range"}
+  return buildList {for(b in bands) for(x in b.x) for(y in b.y) add(Tile(b.z,x,y))}
+ }
+}
+internal data class TileBand(val z:Int,val x:IntRange,val y:IntRange){
+ val count=(x.last-x.first+1L)*(y.last-y.first+1L)
 }
 class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private val network:NetworkRoutes=NetworkRoutes(),
  private val setting:(String)->String):AutoCloseable {
@@ -45,6 +57,26 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
   { (setting("map.cache_megabytes").toLongOrNull() ?: 512) * 1024 * 1024 },::tileRequest,network::getTile,
   { source,tile -> path(source,tile).takeIf(Files::isRegularFile)?.let(Files::readAllBytes) })
  private fun path(url:String,t:Tile)=home.resolve("cache/offline/${tileSourceKey(url)}/${t.z}/${t.x}/${t.y}.tile")
+ internal val previewSizes=MutableStateFlow("" to emptyMap<Int,Long>())
+ @Synchronized private fun sample(source:String,tile:Tile,bytes:Int){
+  if(source!=setting("map.tile_url")) return
+  val (sampleSource,sizes)=previewSizes.value
+  val previous=if(sampleSource==source) sizes else emptyMap()
+  previewSizes.value=source to (previous+(tile.z to ((previous[tile.z]?.let {(it*7+bytes)/8}) ?: bytes.toLong())))
+ }
+ internal fun savedTileSizes(source:String):Map<Tile,Long>{
+  val folder=home.resolve("cache/offline/${tileSourceKey(source)}")
+  if(!Files.isDirectory(folder)) return emptyMap()
+  return buildMap {Files.walk(folder,3).use {files->files.filter {it.fileName.toString().endsWith(".tile")}.forEach {file->
+   val parts=folder.relativize(file)
+   if(parts.nameCount==3){
+    val z=parts.getName(0).toString().toIntOrNull()
+    val x=parts.getName(1).toString().toIntOrNull()
+    val y=parts.getName(2).toString().removeSuffix(".tile").toIntOrNull()
+    if(z!=null && x!=null && y!=null) put(Tile(z,x,y),Files.size(file))
+   }
+  }}}
+ }
  fun template()="http://127.0.0.1:${server.address.port}/${tileSourceKey(setting("map.tile_url"))}/{z}/{x}/{y}"
  internal fun onlineTemplate(source:String):String {
   val id=tileSourceKey(source)
@@ -69,7 +101,7 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
   listOf("If-None-Match","If-Modified-Since").forEach {name->
    headers.getFirst(name)?.let {builder.header(name,it)}
   }
-  return network.getTile(builder.build())
+  return network.getTile(builder.build()).also {if(it.valid) sample(source,tile,it.bytes.size)}
  }
  init {
   server.executor=pool
@@ -117,8 +149,14 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
   server.start()
  }
  fun download(tiles:List<Tile>) {
+  download(tiles.size.toLong(),tiles.asSequence())
+ }
+ internal fun downloadArea(bands:List<TileBand>) {
+  download(bands.sumOf {it.count},sequence {for(b in bands) for(x in b.x) for(y in b.y) yield(Tile(b.z,x,y))})
+ }
+ private fun download(total:Long,tiles:Sequence<Tile>) {
   if(running.value)return
-  require(tiles.size<=setting("offline.maximum_tiles").toInt())
+  require(total<=setting("offline.maximum_tiles").toLong())
   val url=setting("map.tile_url");val budget=setting("offline.maximum_megabytes").toLong()*1024*1024
   running.value=true
   job=scope.launch(Dispatchers.IO) {try {
@@ -139,9 +177,9 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
      }catch(cancelled:CancellationException){throw cancelled}catch(e:IllegalStateException){throw e}catch(_:Exception){failed++}
      delay(150)
     }
-    status.value="${i+1}/${tiles.size} tiles · $failed failed"
+    status.value="${i+1}/$total tiles · $failed failed"
    }
-   status.value="Download complete: ${tiles.size-failed}/${tiles.size} available"
+   status.value="Download complete: ${total-failed}/$total available"
   }catch(_:CancellationException){status.value="Download cancelled; completed tiles kept"}
    catch(e:Exception){status.value=e.message ?: "Download failed"}
    finally{running.value=false}

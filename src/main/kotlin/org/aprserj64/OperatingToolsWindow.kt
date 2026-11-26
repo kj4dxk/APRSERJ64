@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import org.aprsfoundation.core.*
 import java.time.Instant
 
-@Composable fun OperatingToolsWindow(model:AppModel,selected:String?,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},dismiss:()->Unit) {
+@Composable fun OperatingToolsWindow(model:AppModel,selected:String?,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},chooseMapArea:()->Unit,dismiss:()->Unit) {
  val scope=rememberCoroutineScope()
  val weather by model.archive.weather.collectAsState()
  val telemetry by model.archive.telemetry.collectAsState()
@@ -50,7 +50,7 @@ import java.time.Instant
  var west by remember {mutableStateOf((preferences.getProperty("longitude").toDouble()-0.03).toString())}
  var east by remember {mutableStateOf((preferences.getProperty("longitude").toDouble()+0.03).toString())}
  var zoomMin by remember {mutableStateOf("10")};var zoomMax by remember {mutableStateOf("13")}
- var plan by remember {mutableStateOf<List<Tile>>(emptyList())}
+ var plan by remember {mutableStateOf<List<TileBand>>(emptyList())}
  fun send(peer:String,text:String){scope.launch {result=runCatching {model.send(peer,text);"Queued to $peer; see Messages for delivery"}.getOrElse {"Unable to queue: check callsigns and message length"}}}
  val bounds=remember {windowBounds(1100,800)}
  Window(icon=AppIcon.window,onCloseRequest=dismiss,title="Tools",state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
@@ -146,13 +146,16 @@ import java.time.Instant
      if(mapStatus.isNotBlank()) HelpText(mapStatus)
      Divider()
      HelpText("Download a base-map area",fontSize=20.sp)
+     HelpOutlinedButton("Choose an area on the map",onClick=chooseMapArea){HelpText("Choose area on map…")}
      HelpText("Uses your configured map provider. Choose a small region and preview the tile count before downloading.")
      LocationField("Southwest corner",south,west) {a,b->south=a;west=b;plan=emptyList()}
      LocationField("Northeast corner",north,east) {a,b->north=a;east=b;plan=emptyList()}
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {HelpField(UiHelp.field("Minimum zoom"),zoomMin,{zoomMin=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Minimum zoom")},fill=true);HelpField(UiHelp.field("Maximum zoom"),zoomMax,{zoomMax=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Maximum zoom")},fill=true)}
      Row {
-      HelpButton(UiHelp.action("Preview"),onClick={runCatching {TilePlan.region(south.toDouble(),west.toDouble(),north.toDouble(),east.toDouble(),zoomMin.toInt(),zoomMax.toInt(),preferences.getProperty("offline.maximum_tiles").toInt())}.onSuccess {plan=it;result="${it.size} tiles"}.onFailure {result=it.message ?: "Check area and zoom range"}}){HelpText("Preview")}
-      HelpButton(UiHelp.action("Download"),onClick={model.offline.download(plan)},enabled=plan.isNotEmpty()&&!downloading,modifier=Modifier.padding(horizontal=10.dp)){HelpText("Download")}
+      HelpButton(UiHelp.action("Preview"),onClick={runCatching {TilePlan.bands(south.toDouble(),west.toDouble(),north.toDouble(),east.toDouble(),zoomMin.toInt(),zoomMax.toInt()).also {bands->
+       require(bands.sumOf {it.count}<=preferences.getProperty("offline.maximum_tiles").toLong()){"Area exceeds the configured tile limit"}
+      }}.onSuccess {plan=it;result="${it.sumOf {b->b.count}} tiles"}.onFailure {result=it.message ?: "Check area and zoom range"}}){HelpText("Preview")}
+      HelpButton(UiHelp.action("Download"),onClick={model.offline.downloadArea(plan)},enabled=plan.isNotEmpty()&&!downloading,modifier=Modifier.padding(horizontal=10.dp)){HelpText("Download")}
       HelpTextButton(UiHelp.action("Cancel download"),onClick={model.offline.cancel()},enabled=downloading){HelpText("Cancel download")}
      }
      HelpText(download)

@@ -132,6 +132,8 @@ fun main(args: Array<String>) {
         if (!demo && mainFollow && call.orEmpty()!=savedTarget) model.updateFeature("display.follow_call",call.orEmpty())
     }
     var tools by remember {mutableStateOf(false)}
+    var offlineChooser by remember {mutableStateOf(false)}
+    val mainMapCamera=remember {mutableStateOf<CameraPosition?>(null)}
     var toolPage by remember {mutableStateOf("Station")}
     var toolRequest by remember {mutableStateOf(0)}
     var appMenu by remember {mutableStateOf(false)}
@@ -305,7 +307,7 @@ fun main(args: Array<String>) {
                         CommandGroup("Panes"){Command(if(showStations) "Hide stations" else "Show stations"){saveFlag("display.stations_visible",!showStations)};Command(if(showChat) "Hide messages" else "Show messages"){saveFlag("display.chat_visible",!showChat)}}
                     }
                     "Map" -> CommandGroup("Offline maps") {
-                        Command("Download maps"){openTool("Offline")}
+                        Command("Download maps"){offlineChooser=true}
                     }
                     "View" -> {
                         CommandGroup("Station filter"){ChoiceMenu("Show",kind,stationKinds,Modifier.width(185.dp)){kind=it;if(it=="all") search=""}}
@@ -405,7 +407,7 @@ fun main(args: Array<String>) {
                 }
                 val mapStations = (localStations + filtered + listOfNotNull(stations.firstOrNull { mainFollow && it.callsign==selected })).distinctBy { it.callsign }
                 if(mainFollow && selected!=null && mapStations.none {it.callsign==selected}) HelpText("Waiting for a position from "+selected)
-                key(mapConfigurationKey(model)) {MapPanel(mapStations,selected,model,beaconCenter,Modifier.weight(1f).fillMaxHeight(),stationMenu=::stationMenu,request=mapRequest) { selectStation(it) }}
+                key(mapConfigurationKey(model)) {MapPanel(mapStations,selected,model,beaconCenter,Modifier.weight(1f).fillMaxHeight(),stationMenu=::stationMenu,request=mapRequest,onCamera={mainMapCamera.value=it}) { selectStation(it) }}
             }
             if(showChat) ChatPanel(account,selected,::selectStation,rows,model,Modifier.width((model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700).dp).fillMaxHeight(),focusChat,::stationMenu,{saveFlag("display.chat_visible",false)})
         }
@@ -419,7 +421,8 @@ fun main(args: Array<String>) {
             GroupChatPanel(model,account,rows,"HOTG",::stationMenu,server="ANSRVR",fixedRoom=true){hotgWindowRequest=0}
         }}}
     }
-    if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate) {tools=false}
+    if(offlineChooser) OfflineAreaChooser(model,remember {mainMapCamera.value},openSettings={offlineChooser=false;openTool("Offline")},openLimits={navigate("settings:Offline")}) {offlineChooser=false}
+    if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}) {tools=false}
     if(settings) ConnectionDialog(model) {settings=false}
     if(preferences) PreferencesDialog(model,preferencesPage,preferencesRequest,onNavigate=::navigate) {preferences=false}
     if(packetMonitor) PacketMonitorWindow(model,openStream={if(it !in packetStreams) packetStreams.add(it)}) {packetMonitor=false}
@@ -464,7 +467,7 @@ private fun MapRasterLayer(id:String,url:String,settings:java.util.Properties,ki
 }
 
 internal data class StationMapRequest(val call:String,val action:String,val id:Int)
-@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,select: (String)->Unit) {
+@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,select: (String)->Unit) {
     val importedPoints by model.imports.content.collectAsState()
     val orbitPoints by model.satellites.positions.collectAsState()
     val extraPoints=importedPoints.waypoints.map {AprsStation(it.name.take(9),it.fix.latitude,it.fix.longitude,'/','/',it.name,System.currentTimeMillis())}+orbitPoints.map {AprsStation(it.name.take(9),it.latitude,it.longitude,'/','S',it.name,System.currentTimeMillis())}
@@ -594,7 +597,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     }
     var menuTarget by remember {mutableStateOf<Pair<String,DpOffset>?>(null)}
     val camera=state.cameraPosition
-    SideEffect {labelCamera=camera}
+    SideEffect {labelCamera=camera;onCamera?.invoke(camera)}
     val viewport=remember {Any()}
     DisposableEffect(viewport){onDispose {model.viewAreas(viewport,emptyList())}}
     LaunchedEffect(mapReady,camera.center,camera.zoom,dimensions,density) {

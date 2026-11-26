@@ -57,9 +57,9 @@ The URLs under **Settings → Service addresses** are separate from the raster t
 ## Download an area for offline use
 
 1. On the ribbon, select **Map → Download maps**.
-2. Enter south, west, north and east bounds in decimal degrees.
-3. Choose a small zoom range; high zoom levels greatly increase the number of tiles.
-4. Use **Preview**, then **Download**.
+2. The chooser opens at the main map center. Drag and zoom to frame a custom area, or use **Download preset**. The **200 mile radius of current map center, all but two tightest zoom levels** preset covers a circle through zoom 16 when the provider maximum is 18. The **5 mile radius of current map center, neighborhood detail** preset selects zooms 10–15 within the provider range. Pan to reposition either circle.
+3. Adjust both ends of **Download zoom levels**. The tile count and estimated transfer size update as the frame or depth changes. Previously downloaded tiles for this provider count toward coverage and are excluded from the transfer estimate. Actual bytes depend on the tile imagery.
+4. Select **Download area**. **Download limits…** opens the tile and storage settings. A large regional preset can require millions of tiles. For exact corner coordinates, choose **Coordinates and offline settings…** and use **Preview → Download**.
 5. Wait for the result. Review any failed downloads before relying on the area.
 6. Enable offline-only base-map use through the Offline controls/settings when you want the app to use the downloaded tiles.
 

@@ -72,7 +72,7 @@ object FeaturePreferences {
   AdditionalPreferences.validate(p)
   fun n(k:String)=p.getProperty(k).toInt()
   require(n("display.maximum_age_minutes") in 1..1440 && n("history.maximum_points") in 1000..1000000 && n("history.track_points") in 2..10000)
-  require(n("offline.maximum_tiles") in 1..10000 && n("offline.maximum_megabytes") in 16..8192)
+  require(n("offline.maximum_tiles")>0 && n("offline.maximum_megabytes")>=16)
   require(n("weather.refresh_seconds") in 60..86400 && p.getProperty("weather.radar_opacity").toDouble() in 0.0..1.0)
   require(n("groups.keepalive_minutes") in 10..720 && n("kiosk.minimum_seconds") in 10..86400 && n("alerts.minimum_seconds") in 1..3600)
   require(AprsProtocol.validCallsign(p.getProperty("groups.server")) && AprsProtocol.validCallsign(p.getProperty("kiosk.server")))
