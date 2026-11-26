@@ -514,7 +514,23 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     LaunchedEffect(selected,historyRevision) {trail=selected?.let {model.archive.track(it)} ?: emptyList()}
 
     val initial=remember {Position(viewSettings.getProperty("longitude").toDouble(),viewSettings.getProperty("latitude").toDouble())}
-    val state=rememberMapState(baseStyle=style,initialCameraPosition=CameraPosition(center=if(forceFollow) stations.firstOrNull {it.callsign==selected}?.let {Position(it.longitude,it.latitude)} ?: initial else initial,zoom=viewSettings.getProperty("map.initial_zoom").toDouble())) {
+    val initialCamera=remember {CameraPosition(center=if(forceFollow) stations.firstOrNull {it.callsign==selected}?.let {Position(it.longitude,it.latitude)} ?: initial else initial,zoom=viewSettings.getProperty("map.initial_zoom").toDouble())}
+    var labelCamera by remember {mutableStateOf(initialCamera)}
+    var dimensions by remember {mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)}
+    val points=(stations+extraPoints).distinctBy {it.callsign}
+    val labels=remember(points,selected,labelCamera,dimensions,density,preferencesRevision,viewSettings,weather) {
+        val eligible=when(viewSettings.getProperty("tactical.labels")) {
+            "all"->points.map {it.callsign}
+            "selected"->extraPoints.map {it.callsign}+listOfNotNull(selected)
+            else->extraPoints.map {it.callsign}
+        }
+        placeMapLabels(points,eligible.toSet(),selected,labelCamera.center.latitude,labelCamera.center.longitude,labelCamera.zoom,
+            dimensions.width.toDouble()/density,dimensions.height.toDouble()/density,viewSettings.getProperty("tactical.maximum_labels").toInt()) {station->
+            val bitmap=StationSymbols.label(stationLabel(station,viewSettings,weather[station.callsign]))
+            bitmap.width to bitmap.height
+        }
+    }
+    val state=rememberMapState(baseStyle=style,initialCameraPosition=initialCamera) {
         if(adaptiveBase!=null) {
             listOf(renderedRaster,requestedRaster).distinct().forEach { revision -> key(revision) {
                 MapRasterLayer("base-raster-$revision",adaptiveBase.url(revision),mapSettings,"base")
@@ -539,15 +555,10 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             SymbolLayer(id="symbol-$id",source=symbols,iconImage=image(StationSymbols.bitmap(group.first().symbolTable,group.first().symbol)),iconAllowOverlap=const(true),
                 onClick={features->features.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let {selectPoint(it)};ClickResult.Consume})
         }}
-        val labels=when(viewSettings.getProperty("tactical.labels")) {
-            "all"->stations.sortedBy {if(it.callsign==selected) 0 else 1}.take(viewSettings.getProperty("tactical.maximum_labels").toInt())
-            "selected"->stations.filter {it.callsign==selected}
-            else->emptyList()
-        }
-        (labels+extraPoints).distinctBy {it.callsign}.forEach {station->key("label-${station.callsign}") {
+        labels.forEach {(station,dx,dy)->key("label-${station.callsign}") {
             val source=rememberGeoJsonSource(GeoJsonData.JsonString(stationJson(listOf(station))))
             SymbolLayer(id="label-${station.callsign}",source=source,iconImage=image(StationSymbols.label(stationLabel(station,viewSettings,weather[station.callsign]))),
-                iconAllowOverlap=const(false),onClick={selectPoint(station.callsign);ClickResult.Consume})
+                iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
         }}
     }
     val mapReady=state.style.loadState == StyleLoadState.Ready
@@ -562,8 +573,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     var menuTarget by remember {mutableStateOf<Pair<String,DpOffset>?>(null)}
-    var dimensions by remember {mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)}
     val camera=state.cameraPosition
+    SideEffect {labelCamera=camera}
     val viewport=remember {Any()}
     DisposableEffect(viewport){onDispose {model.viewAreas(viewport,emptyList())}}
     LaunchedEffect(mapReady,camera.center,camera.zoom,dimensions,density) {

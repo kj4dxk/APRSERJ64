@@ -2,6 +2,44 @@
 package org.aprserj64
 import org.aprsfoundation.core.*
 import java.util.Properties
+import java.awt.geom.Rectangle2D
+import kotlin.math.*
+
+internal data class MapLabel(val station:AprsStation,val dx:Double,val dy:Double)
+
+/** North-up Mercator layout, in the same logical pixels as the MapLibre camera. */
+internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,selected:String?,
+ centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,limit:Int,
+ measure:(AprsStation)->Pair<Int,Int>):List<MapLabel> {
+ if(width<=0 || height<=0 || eligible.isEmpty()) return emptyList()
+ val world=512.0*2.0.pow(zoom)
+ fun mercator(lat:Double)=asinh(tan(Math.toRadians(lat.coerceIn(-85.05113,85.05113))))
+ val centerY=mercator(centerLat)
+ data class Point(val station:AprsStation,val x:Double,val y:Double)
+ val points=stations.mapNotNull {s->
+  val x=width/2+(((s.longitude-centerLon+540)%360)-180)*world/360
+  val y=height/2+(centerY-mercator(s.latitude))*world/(2*PI)
+  if(x in 0.0..width && y in 0.0..height) Point(s,x,y) else null
+ }
+ val occupied=points.mapTo(mutableListOf()){Rectangle2D.Double(it.x-12,it.y-12,24.0,24.0)}
+ val candidates=points.filter {it.station.callsign in eligible}.sortedWith(
+  compareBy<Point>{it.station.callsign!=selected}.thenBy {hypot(it.x-width/2,it.y-height/2)}.thenBy {it.station.callsign})
+ val placed=mutableListOf<MapLabel>()
+ for(point in candidates){
+  val (w,h)=measure(point.station)
+  val horizontal=w/2.0+15
+  val vertical=h/2.0+15
+  for((dx,dy) in listOf(0.0 to vertical,0.0 to -vertical,horizontal to 0.0,-horizontal to 0.0)){
+   val box=Rectangle2D.Double(point.x+dx-w/2.0-1,point.y+dy-h/2.0-1,w+2.0,h+2.0)
+   if(box.minX<0 || box.maxX>width || box.minY<0 || box.maxY>height || occupied.any {it.intersects(box)}) continue
+   occupied.add(box)
+   placed.add(MapLabel(point.station,dx,dy))
+   break
+  }
+  if(placed.size>=limit) break
+ }
+ return placed
+}
 
 internal fun stationLabel(s:AprsStation,p:Properties,weather:AprsWeather?):String {
  val nickname=TacticalPreferences.aliases(p)[s.callsign]

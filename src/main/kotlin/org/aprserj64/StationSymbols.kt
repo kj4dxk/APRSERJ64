@@ -17,13 +17,12 @@ object StationSymbols {
   val font=java.awt.Font("SansSerif",java.awt.Font.BOLD,12);measure.font=font
   val lines=text.lines().take(3);val width=(lines.maxOfOrNull {measure.fontMetrics.stringWidth(it)} ?: 1)+8
   measure.dispose()
-  // Symmetric transparent space keeps the label below the actual station coordinate.
-  val height=lines.size*16+6;val image=BufferedImage(width,2*(height+17),BufferedImage.TYPE_INT_ARGB)
+  val height=lines.size*16+6;val image=BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB)
   val g=image.createGraphics();try {
    g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-   g.font=font;val y=image.height/2+17
-   g.color=java.awt.Color(255,255,255,225);g.fillRoundRect(0,y,width,height,6,6)
-   g.color=java.awt.Color(20,35,42);lines.forEachIndexed {i,line->g.drawString(line,(width-g.fontMetrics.stringWidth(line))/2,y+14+i*16)}
+   g.font=font
+   g.color=java.awt.Color(255,255,255,225);g.fillRoundRect(0,0,width,height,6,6)
+   g.color=java.awt.Color(20,35,42);lines.forEachIndexed {i,line->g.drawString(line,(width-g.fontMetrics.stringWidth(line))/2,14+i*16)}
   }finally {g.dispose()}
   if(labels.size>=500)labels.remove(labels.keys.first())
   return image.toComposeImageBitmap().also {labels[text]=it}

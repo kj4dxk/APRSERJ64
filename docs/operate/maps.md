@@ -1,5 +1,7 @@
 # Maps, stations and offline use
 
+Use **Screen → Show callsigns** to label stations in the visible part of the map. **Maximum map labels** limits the number of labels placed in each window. The selected station gets first choice of space, followed by stations nearest the center of that window. When a label would cover another station symbol or label, APRSERJ64 tries the other sides of the symbol. Zooming in makes more room between stations.
+
 **Settings → Station display → Restore station positions on startup** is on by default. The map can show the last received positions before APRS-IS or a radio connects. Ages are measured from the original reception time. With a 30-minute station age limit, a station last heard 20 minutes before startup remains visible for 10 minutes. A station already 40 minutes old at startup remains visible for 20 minutes, until its total age reaches 60 minutes. A new position starts the usual 30-minute timer again. The first run after upgrading can recover coordinates from recorded tracks. Subsequent receptions also preserve the APRS symbol and position details.
 
 Open **Settings → Station display → Display units** to choose **Imperial** (the default) or **Metric**, then select **Save**. Weather follows this choice when **Weather units** is set to **Follow display units** in Settings → Weather alerts or in the Weather reports tool. Existing saved weather preferences are kept. Configuration fields and APRS filter expressions use the units shown in their labels and syntax.
