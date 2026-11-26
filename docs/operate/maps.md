@@ -56,7 +56,7 @@ The URLs under **Settings → Service addresses** are separate from the raster t
 
 ## Download an area for offline use
 
-1. Open **Tools → Download maps**.
+1. On the ribbon, select **Map → Download maps**.
 2. Enter south, west, north and east bounds in decimal degrees.
 3. Choose a small zoom range; high zoom levels greatly increase the number of tiles.
 4. Use **Preview**, then **Download**.

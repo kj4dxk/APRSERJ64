@@ -256,7 +256,7 @@ fun main(args: Array<String>) {
                 }
             }
         }
-        val tabs=listOf("Enables","Messages","Screen","View","Configure","Clear","Help")
+        val tabs=listOf("Enables","Messages","Screen","Map","View","Configure","Clear","Help")
         var tab by remember {mutableStateOf("Enables")}
         Row(Modifier.fillMaxWidth().background(Panel),verticalAlignment=Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
@@ -303,6 +303,9 @@ fun main(args: Array<String>) {
                             }
                         }
                         CommandGroup("Panes"){Command(if(showStations) "Hide stations" else "Show stations"){saveFlag("display.stations_visible",!showStations)};Command(if(showChat) "Hide messages" else "Show messages"){saveFlag("display.chat_visible",!showChat)}}
+                    }
+                    "Map" -> CommandGroup("Offline maps") {
+                        Command("Download maps"){openTool("Offline")}
                     }
                     "View" -> {
                         CommandGroup("Station filter"){ChoiceMenu("Show",kind,stationKinds,Modifier.width(185.dp)){kind=it;if(it=="all") search=""}}
