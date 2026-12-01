@@ -81,7 +81,12 @@ class OperatingFeaturesTest {
                 assertEquals(100,Files.readAllLines(path).size)
                 monitor.configure(settings,true)
                 assertEquals("Local feed off",monitor.feedStatus.value)
-                assertFails {Socket("127.0.0.1",port).close()}
+                // A pending kernel accept may briefly complete while the listener closes.
+                // The established feed must close and the port must stop accepting.
+                while (input.readLine()!=null) { /* drain already transmitted data */ }
+                withTimeout(3000) {
+                    while (runCatching { Socket("127.0.0.1",port).use {} }.isSuccess) delay(25)
+                }
             }
         } finally {monitor.close();scope.coroutineContext[Job]?.cancelAndJoin()}
     }

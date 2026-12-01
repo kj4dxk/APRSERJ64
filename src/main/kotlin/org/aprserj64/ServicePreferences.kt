@@ -10,7 +10,7 @@ import org.tomlj.TomlTable
 object ServicePreferences {
     internal const val TILE_RESOLUTION_KEY = "map.tile_resolution"
     internal val tileResolutionOptions = mapOf(
-        "windows" to "Follow Windows",
+        "windows" to "Follow OS",
         "1x" to "Standard (1×)",
         "2x" to "High resolution (2×)"
     )

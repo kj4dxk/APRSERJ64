@@ -41,9 +41,11 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
             worker=parent.launch(Dispatchers.IO) {
                 try {while(isActive) {
                     val socket=listener.accept()
-                    if(peers.size>=8) {socket.close();continue}
-                    socket.sendBufferSize=8192
-                    val peer=Peer(socket);peers.add(peer)
+                    val peer=synchronized(this@PacketMonitor) {
+                        if(server!==listener || peers.size>=8) null
+                        else Peer(socket).also { socket.sendBufferSize=8192; peers.add(it) }
+                    }
+                    if(peer==null) {socket.close();continue}
                     launch {try {
                         val writer=socket.getOutputStream().bufferedWriter(Charsets.US_ASCII)
                         writer.write("# APRSERJ64 receive-only TNC2 feed\r\n");writer.flush()
@@ -77,5 +79,5 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         runCatching {server?.close()};server=null;worker?.cancel();worker=null
         peers.forEach {it.close()};peers.clear();feedPort=null;feedStatus.value="Local feed off"
     }
-    override fun close() {closeFeed()}
+    @Synchronized override fun close() {closeFeed()}
 }
