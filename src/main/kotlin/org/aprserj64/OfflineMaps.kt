@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserj64
+import org.aprsfoundation.core.Tile
+import org.aprsfoundation.core.TileBand
+import org.aprsfoundation.core.spiralTiles
 import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.Headers
 import java.io.IOException
@@ -14,35 +17,6 @@ import kotlin.math.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
-data class Tile(val z:Int,val x:Int,val y:Int)
-object TilePlan {
- fun region(south:Double,west:Double,north:Double,east:Double,minZoom:Int,maxZoom:Int,limit:Int):List<Tile> {
-  require(east>=west)
-  return tiles(bands(south,west,north,east,minZoom,maxZoom),limit)
- }
- internal fun bands(south:Double,west:Double,north:Double,east:Double,minZoom:Int,maxZoom:Int):List<TileBand> {
-  require(listOf(south,west,north,east).all {it.isFinite()} && south in -85.05113..85.05113 && north in south..85.05113 && west in -180.0..180.0 && east in -180.0..180.0)
-  require(minZoom in 0..18 && maxZoom in minZoom..18)
-  val result=mutableListOf<TileBand>()
-  for(z in minZoom..maxZoom) {
-   val n=1 shl z
-   fun x(lon:Double)=floor((lon+180)/360*n).toInt().coerceIn(0,n-1)
-   fun y(lat:Double)=floor((1-asinh(tan(lat*PI/180))/PI)/2*n).toInt().coerceIn(0,n-1)
-   val xa=x(west);val xb=x(east);val ya=y(north);val yb=y(south)
-   if(west<=east) result.add(TileBand(z,xa..xb,ya..yb))
-   else if(xa<=xb+1) result.add(TileBand(z,0 until n,ya..yb))
-   else {result.add(TileBand(z,xa until n,ya..yb));result.add(TileBand(z,0..xb,ya..yb))}
-  }
-  return result
- }
- internal fun tiles(bands:List<TileBand>,limit:Int):List<Tile> {
-  require(bands.sumOf {it.count}<=limit) {"Area exceeds $limit tiles; reduce its size or zoom range"}
-  return buildList {for(b in bands) for(x in b.x) for(y in b.y) add(Tile(b.z,x,y))}
- }
-}
-internal data class TileBand(val z:Int,val x:IntRange,val y:IntRange){
- val count=(x.last-x.first+1L)*(y.last-y.first+1L)
-}
 class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private val network:NetworkRoutes=NetworkRoutes(),
  private val setting:(String)->String):AutoCloseable {
  val status=MutableStateFlow("Choose an area to download")

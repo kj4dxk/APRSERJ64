@@ -44,7 +44,7 @@ Do not delete `data/` to repair TOML. The application deliberately preserves the
 
 ## Weather or telemetry input is stale
 
-Confirm the producer is writing the configured file, not a different copy. Check file age, embedded wxnow UTC time, supported format and the required current station position for weather. Validate with **Tools → Local sensors**. Do not extend age limits simply to retransmit yesterday's observations.
+Confirm the producer is writing the configured file, not a different copy. Check file age, embedded wxnow time and configured local or UTC clock, supported format and the required current station position for weather. Validate with **Tools → Local sensors**. Do not extend age limits simply to retransmit yesterday's observations.
 
 ## Digital tab is empty or imported stations are missing
 

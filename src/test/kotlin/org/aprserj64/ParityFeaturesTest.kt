@@ -16,10 +16,10 @@ class ParityFeaturesTest {
  }
  @Test fun wxnowUsesEmbeddedUtcTimeAndUnits() {
   val now=Instant.parse("2026-11-21T12:00:30Z").toEpochMilli()
-  val value=LocalSensors.wxnow("N0CALL","Nov 21 2026 12:00\n180/010g020t068r010p020P030h50b10132",now,600)!!
+  val value=WxNow.decode("N0CALL","Nov 21 2026 12:00\n180/010g020t068r010p020P030h50b10132",now,600,"UTC")!!
   assertEquals(20.0,value.temperatureC!!,1e-6);assertEquals(16.09344,value.windKph!!,1e-6)
   assertEquals(7.62,value.rainMidnightMm!!,1e-6)
-  val embedded=assertFailsWith<IllegalArgumentException>{LocalSensors.wxnow("N0CALL","Nov 20 2026 12:00\n180/010t068",now,600)}
+  val embedded=assertFailsWith<IllegalArgumentException>{WxNow.decode("N0CALL","Nov 20 2026 12:00\n180/010t068",now,600,"UTC")}
   assertContains(embedded.message!!,"embedded timestamp")
   assertContains(embedded.message!!,"2026-11-20T12:00:00Z")
   assertContains(embedded.message!!,"600s")

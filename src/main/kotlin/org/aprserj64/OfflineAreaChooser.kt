@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserj64
+import org.aprsfoundation.core.Tile
+import org.aprsfoundation.core.TileBand
+import org.aprsfoundation.core.framedTiles
+import org.aprsfoundation.core.radiusTiles
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,45 +39,6 @@ private enum class AreaPreset(val label:String,val miles:Double){
     LOCAL("5 mile radius of current map center, neighborhood detail",5.0)
 }
 private fun normalizedLongitude(degrees:Double)=((degrees+180)%360+360)%360-180
-private fun rowLatitude(y:Int,n:Int)=atan(sinh(PI*(1-2.0*y/n)))
-
-/** Widest longitude extent of the spherical cap inside each Mercator tile row. */
-internal fun radiusTiles(lat:Double,lon:Double,miles:Double,low:Int,high:Int):List<TileBand>{
-    val phi=Math.toRadians(lat)
-    val arc=miles/earthRadiusMiles
-    val north=(lat+Math.toDegrees(arc)).coerceAtMost(85.05113)
-    val south=(lat-Math.toDegrees(arc)).coerceAtLeast(-85.05113)
-    val widest=asin((sin(phi)/cos(arc)).coerceIn(-1.0,1.0))
-    val rows=TilePlan.bands(south,0.0,north,0.0,low,high)
-    return buildList {
-        for(b in rows){
-            val n=1 shl b.z
-            for(y in b.y){
-                val rowSouth=rowLatitude(y+1,n)
-                val rowNorth=rowLatitude(y,n)
-                val latitude=widest.coerceIn(rowSouth,rowNorth)
-                val extent=acos(((cos(arc)-sin(phi)*sin(latitude))/(cos(phi)*cos(latitude))).coerceIn(-1.0,1.0))
-                val degrees=Math.toDegrees(extent)
-                val west=if(extent==PI) -180.0 else normalizedLongitude(lon-degrees)
-                val east=if(extent==PI) 180.0 else normalizedLongitude(lon+degrees)
-                val middle=Math.toDegrees((rowSouth+rowNorth)/2)
-                addAll(TilePlan.bands(middle,west,middle,east,b.z,b.z))
-            }
-        }
-    }
-}
-
-internal fun framedTiles(lat:Double,lon:Double,zoom:Double,width:Double,height:Double,low:Int,high:Int):List<TileBand>{
-    val world=512*2.0.pow(zoom)
-    val y=asinh(tan(Math.toRadians(lat.coerceIn(-85.05113,85.05113))))
-    fun latitude(delta:Double)=Math.toDegrees(atan(sinh(y+delta*PI/world))).coerceIn(-85.05113,85.05113)
-    fun longitude(value:Double)=((value+180)%360+360)%360-180
-    val span=width*180/world
-    val west=if(width>=world) -180.0 else longitude(lon-span)
-    val east=if(width>=world) 180.0 else longitude(lon+span)
-    return TilePlan.bands(latitude(-height),west,latitude(height),east,low,high)
-}
-
 internal data class DownloadEstimate(val total:Long,val saved:Long,val bytes:Long)
 internal fun estimateDownload(bands:List<TileBand>,saved:Map<Tile,Long>,samples:Map<Int,Long>):DownloadEstimate {
     val byZoom=bands.groupBy {it.z}

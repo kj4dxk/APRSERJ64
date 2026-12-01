@@ -34,6 +34,7 @@ object AdvancedPreferences {
   BeaconField("weatherstation.source","Weather input","file",choices=listOf("file","port")),
   BeaconField("weatherstation.port","Named weather port",""),
   BeaconField("weatherstation.file","Weather data file (JSON, APRS or wxnow.txt)","data/weather.json"),
+  BeaconField("weatherstation.wxnow_zone","wxnow timestamp time zone","local",choices=listOf("local","utc")),
   BeaconField("weatherstation.maximum_age_seconds","Maximum weather input age (seconds)","600",SettingKind.INTEGER),
   BeaconField("weatherstation.interval_seconds","Weather transmit interval (seconds)","600",SettingKind.INTEGER),
   BeaconField("weatherstation.route","Weather outputs","is",choices=listOf("is","rf","both")),

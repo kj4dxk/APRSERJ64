@@ -25,7 +25,7 @@ The collector must keep the file fresh. Use the specified SI units; do not put F
 
 ## Use wxnow.txt
 
-The bridge expects a UTC date/time line followed by a weather line, for example:
+Choose **Configure → General settings → Weatherstation → wxnow timestamp time zone**. Use **local** for a collector using the computer’s clock (the default), or **utc** for a UTC collector. **Tools → Local sensors → Read weather input** shows the interpreted observation time. The timestamp precedes the weather line:
 
 ```text
 Nov 21 2026 12:00

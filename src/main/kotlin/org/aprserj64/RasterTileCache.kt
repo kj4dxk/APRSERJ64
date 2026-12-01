@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserj64
+import org.aprsfoundation.core.Tile
 
 import java.io.ByteArrayInputStream
 import java.nio.file.Files

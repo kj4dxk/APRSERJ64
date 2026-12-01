@@ -359,6 +359,7 @@ radar_url = ""
 radar_opacity = 0.6
 
 [weatherstation]
+wxnow_zone = "local"
 enabled = false
 source = "file"
 port = ""

@@ -1,4 +1,7 @@
 package org.aprserj64
+import org.aprsfoundation.core.TilePlan
+import org.aprsfoundation.core.framedTiles
+import org.aprsfoundation.core.radiusTiles
 
 import kotlin.math.*
 import kotlin.test.*

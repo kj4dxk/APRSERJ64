@@ -413,6 +413,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `weatherstation.wxnow_zone` | `"local"` | wxnow timestamp time zone |
 | `weatherstation.enabled` | `false` | Transmit local weather |
 | `weatherstation.source` | `"file"` | Weather input |
 | `weatherstation.port` | `""` | Named weather port |
