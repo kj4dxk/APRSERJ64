@@ -1,6 +1,6 @@
 # APRSERJX Linux desktop feasibility and shared-core review
 
-Reviewed November 30, 2026 against the APRSERJ64 Windows checkout, the local Android client, and jpwatters/APRSERJi at 70a15f3. APRSERJ64 is the maintained desktop source. The sibling aprsis64 directory is an audit workspace.
+Reviewed November 30, 2026 against the APRSERJ64 Windows checkout, the local Android client, and [jpwatters/APRSERJi](https://github.com/jpwatters/APRSERJi) at 70a15f3. APRSERJ64 is the maintained desktop source. The sibling aprsis64 directory is an audit workspace.
 
 ## Desktop UI and map
 
