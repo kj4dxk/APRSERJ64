@@ -44,7 +44,7 @@ Version 0.8.0 allows up to five attempts, with a 30-second eligibility interval 
 
 ## Message length and special characters
 
-An APRS message body is limited to 67 characters. APRSERJ64 accepts up to 300 characters and splits long text into numbered messages. Each part is delivered independently. Use printable ASCII; `{`, `|` and `~` are reserved by the composer/packet format. A multipart exchange can arrive incompletely or out of order.
+An APRS message body is limited to 67 bytes. APRSERJ64 accepts up to 300 characters and splits long text into numbered messages. Each part is delivered independently. Use printable ASCII or Greek text. Greek uses UTF-8, as in APRSIS32, so fewer Greek letters fit in each packet; `{`, `|` and `~` are reserved by the composer/packet format. A multipart exchange can arrive incompletely or out of order.
 
 ## Chats and history
 

@@ -16,7 +16,7 @@ internal fun smsPeer(row:ChatRow):String?=row.body.substringBefore(' ').takeIf {
 internal fun smsPackets(number:String,body:String):List<String> {
     require(smsAddress.matches(number) && AprsMessages.validLongText(body))
     val prefix="@"+number+" "
-    return body.chunked(67-prefix.length).map {prefix+it}
+    return AprsMessages.chunksByBytes(body,67-prefix.length).map {prefix+it}
 }
 
 @Composable internal fun SmsPanel(account:String,model:AppModel,rows:List<ChatRow>,initial:String,close:()->Unit) {
@@ -55,7 +55,7 @@ internal fun smsPackets(number:String,body:String):List<String> {
         }
         thread.forEach {row->HelpText((if(row.outgoing)"You: " else "Received: ")+row.body.substringAfter(' '));HelpText(row.status)}
         HelpField("SMS message body",draft,{draft=it},label={HelpText("Text message")})
-        HelpText(draft.length.toString()+"/300 · "+(65-number.length)+" characters per packet · "+packets.size+" packets")
+        HelpText(draft.length.toString()+"/300 · "+(65-number.length)+" bytes per packet · "+packets.size+" packets")
         HelpTextButton("Send through the SMS gateway",enabled=packets.isNotEmpty() && !busy && AprsProtocol.validCallsign(account),onClick={
             val submitted=draft
             busy=true

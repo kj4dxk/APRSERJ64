@@ -153,7 +153,7 @@ internal object UiHelp {
   label.contains("Passcode",true)->"Enter the APRS-IS passcode for your callsign, or explicitly select Receive only. The passcode is saved as readable text in your local settings.toml; it is never displayed in this tooltip."
   label.contains("Callsign",true)->"Enter the exact callsign and optional -SSID suffix (0–15), for example N0CALL-13. Different suffixes are separate stations/conversations."
   label=="Location"->"Paste decimal degrees, degrees/minutes/seconds, degrees and decimal minutes, APRS coordinates, a Google Maps coordinate URL, or a Plus Code. Latitude comes first unless directions specify otherwise. Short Plus Codes use the map center. Review the preview before Go."
-  label=="Message"->"Enter up to 300 printable ASCII characters. Longer APRS text is split into independent parts. Reserved {, | and ~ and line breaks are not accepted. Ctrl+Enter sends; Tab moves to the next control."
+  label=="Message"->"Enter up to 300 printable ASCII or Greek characters. Each APRS message body holds 67 UTF-8 bytes. Longer APRS text is split into independent parts. Reserved {, | and ~ and line breaks are not accepted. Ctrl+Enter sends; Tab moves to the next control."
   label in listOf("South","North")->"${label} edge of the download area, in decimal latitude (-90 to 90). South must be less than north."
   label in listOf("West","East")->"${label} edge of the download area, in decimal longitude (-180 to 180). West must be less than east; split areas that cross the date line."
   label=="Find station" || label=="Station search"->"Filter the received station list by callsign text. This does not change what the server sends. Clear filters to show all matching-age stations."

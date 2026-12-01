@@ -23,6 +23,23 @@ class ChatDatabaseTest {
                 model.database.rows("N0TEST","ANSRVR").map {it.body})
         } finally {model.close()}
     }
+    @Test fun longGreekMessagesReassembleAfterReverseOrderDelivery(): Unit = runBlocking {
+        val text = "Ἀθήνα".repeat(60)
+        ChatDatabase(Files.createTempDirectory("greek-multipart").resolve("chat.sqlite")).use { db ->
+            db.enqueue("N0CALL", "SV1UY", text)
+            val sent = db.rows("N0CALL", "SV1UY")
+            assertTrue(sent.size >= 10)
+            for (row in sent.reversed()) {
+                assertTrue(row.wireId.length <= 5)
+                db.receive("SV1UY", AprsMessage("N0CALL", "SV1UY", row.body, row.wireId))
+            }
+            val received = db.rows("SV1UY", "N0CALL")
+            assertEquals(sent.size, received.size)
+            assertTrue(received.first().multipartId != 0L)
+            assertEquals(1, received.map { it.multipartId }.distinct().size)
+            assertEquals(text, received.sortedBy { it.wireId }.joinToString("") { it.body.substringAfter(") ") })
+        }
+    }
     @Test fun inboundMultipartOrderingAndConflicts():Unit=runBlocking {
         ChatDatabase(Files.createTempDirectory("multipart-rx").resolve("chats.sqlite")).use {db->
             suspend fun part(index:Int,body:String){db.receive("N0CALL",AprsMessage("N1CALL","N0CALL","("+index+"/3) "+body,"J2XY"+index))}

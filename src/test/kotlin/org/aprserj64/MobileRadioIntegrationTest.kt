@@ -210,13 +210,13 @@ class MobileRadioIntegrationTest {
                             assertEquals(AprsConnectionState.STOPPED,app.state.value)
 
                             delay(250) // Let the configured spacing after the beacon expire before testing ACKs.
-                            modem.send(Kiss.encode(AprsTnc.message("N1CALL","N0CALL","Incoming", "7",emptyList()),0))
-                            await {app.database.rows("N0CALL").any {it.body=="Incoming"}}
+                            modem.send(Kiss.encode(AprsTnc.message("N1CALL","N0CALL","Καλημέρα SV1UY", "7",emptyList()),0))
+                            await {app.database.rows("N0CALL").any {it.body=="Καλημέρα SV1UY"}}
                             assertEquals("7",AprsMessages.parse(modem.readKiss(0) {
                                 AprsMessages.parse(it.line())?.acknowledgement=="7"
                             }.line())?.acknowledgement)
-                            app.send("N1CALL","Outgoing")
-                            val sent=modem.readKiss(0) {AprsMessages.parse(it.line())?.text=="Outgoing"}
+                            app.send("N1CALL","Καλή λήψη")
+                            val sent=modem.readKiss(0) {AprsMessages.parse(it.line())?.text=="Καλή λήψη"}
                             assertEquals(listOf("WIDE1-1"),sent.path)
                             val id=assertNotNull(AprsMessages.parse(sent.line())?.id)
                             modem.send(Kiss.encode(AprsTnc.acknowledge("N1CALL","N0CALL",id,emptyList()),0))

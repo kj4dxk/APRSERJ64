@@ -42,7 +42,7 @@ class DemoServer : AutoCloseable {
                         val id=msg.id
                         if(msg.acknowledgement == null && id != null) {
                             send(AprsMessages.ack(msg.recipient,account,id))
-                            send(AprsMessages.packet(msg.recipient,account,"Received: ${msg.text}".take(67),"R${id.take(4)}"))
+                            send(AprsMessages.packet(msg.recipient,account,AprsMessages.chunksByBytes("Received: ${msg.text}",67).first(),"R${id.take(4)}"))
                         }
                     }
                 }

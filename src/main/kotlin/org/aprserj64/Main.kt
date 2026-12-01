@@ -816,12 +816,11 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     else -> false
                 }
             }.padding(top=8.dp),label={Text("Message")},maxLines=3)
-            if(draft.isNotEmpty() && !AprsMessages.validLongText(draft)) HelpText("Use 1–300 printable English characters; no line breaks, {, | or ~.",fontSize=12.sp,color=MaterialTheme.colors.error)
+            if(draft.isNotEmpty() && !AprsMessages.validLongText(draft)) HelpText("Use 1–300 printable ASCII or Greek characters; no line breaks, {, | or ~.",fontSize=12.sp,color=MaterialTheme.colors.error)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 val parts=if(AprsMessages.validLongText(draft)) AprsMessages.split(draft) else emptyList()
-                val used=parts.lastOrNull()?.let {if(parts.size>1) it.substringAfter(") ").length else it.length} ?: 0
-                val capacity=if(parts.size>1) 61 else 67
-                HelpText(draft.length.toString()+"/300 · $used/$capacity · "+parts.size.coerceAtLeast(1)+" packet(s)",color=Muted,fontSize=10.sp)
+                val used=parts.lastOrNull()?.encodeToByteArray()?.size ?: 0
+                HelpText(draft.length.toString()+"/300 · $used/67 bytes · "+parts.size.coerceAtLeast(1)+" packet(s)",color=Muted,fontSize=10.sp)
                 Spacer(Modifier.weight(1f))
                 HelpButton(UiHelp.action("Send"),onClick={submitDraft()},enabled=canSubmit) {Icon(AppIcons.Send,null,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));HelpText("Send")}
             }

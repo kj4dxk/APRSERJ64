@@ -183,6 +183,8 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             reader.await()
         } finally {ready=false;reader.cancel();release();reader.join()}
     }
+    private fun commandText(packet: RadioPacket) = packet.payload.all { it.code in 32..126 } ||
+        AprsMessages.parse(packet.line()) != null
     private fun isKiss()=config.protocol in PortPreferences.kissProtocols
     private fun raw(bytes: ByteArray) {checkNotNull(output).apply {write(bytes);flush()}}
     private suspend fun command(command: String, startupStep: Int? = null) {
@@ -212,25 +214,25 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
         }
         if(!RadioPacket.address(value.source) || !RadioPacket.address(value.destination) || value.path.size>8 ||
             value.path.any {!RadioPacket.address(it.trimEnd('*')) || it.trimEnd('*') in listOf("TCPIP","TCPXX")} ||
-            value.payload.length>256) return@withLock false
+            value.payload.encodeToByteArray().size>256) return@withLock false
         if(config.protocol in listOf("CONVerse","KWD710(APRS)","KWD710(Pkt)") &&
-            (value.usedHops>0 || value.payload.any {it.code !in 32..126})) return@withLock false
+            (value.usedHops>0 || !commandText(value))) return@withLock false
         val now=System.currentTimeMillis()
         while(transmissions.isNotEmpty() && now-transmissions.first()>=60000) transmissions.removeFirst()
         if(transmissions.size>=config.number("transmit_per_minute") || now-lastTransmit<config.number("minimum_transmit_ms")) return@withLock false
         try {
-            require(value.path.none {it.startsWith('q') || it.trimEnd('*') in listOf("TCPIP","TCPXX")} && value.payload.length<=256)
+            require(value.path.none {it.startsWith('q') || it.trimEnd('*') in listOf("TCPIP","TCPXX")} && value.payload.encodeToByteArray().size<=256)
             when {
                 codec!=null->raw(checkNotNull(codec).encode(value))
                 else->{
                     // Command-mode TNCs cannot preserve repeated address bits. Do not fake a digi.
-                    require(value.usedHops==0 && value.payload.all {it.code in 32..126})
+                    require(value.usedHops==0 && commandText(value))
                     val prompt=config.text("command_prompt")
                     if(config.protocol=="KWD710(APRS)") command("TC 0\r")
                     command("\u0003|$prompt")
                     command("MYCALL ${value.source}\r|$prompt")
                     command("UNPROTO ${value.destination}${if(value.path.isEmpty()) "" else " VIA "+value.path.joinToString(",")}\r|$prompt")
-                    command("CONV\r");command(value.payload+"\r");command("\u0003|$prompt")
+                    command("CONV\r");raw((value.payload+"\r").encodeToByteArray());delay(config.number("command_delay_ms").toLong());command("\u0003|$prompt")
                     if(config.protocol=="KWD710(APRS)") {command("TC 1\r");command("TC 1\r")}
                 }
             }
@@ -273,7 +275,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
                             val fix=gps.accept(value,System.currentTimeMillis())
                             if(fix!=null) nmea(GpsReading(fix,true,"GPS fix")) else if(!gps.valid) nmea(GpsReading(detail="No GPS fix"))
                         } else if(config.protocol!="NMEA") {
-                            val legacy=text.accept(value)
+                            val legacy=text.accept(RadioPacket.decodeMonitorText(value))
                             val parsed=if(config.protocol=="TEXT") decoder?.receive((value+"\n").toByteArray(Charsets.ISO_8859_1))?.firstOrNull() else null
                             (parsed ?: legacy)?.let {received(it)}
                         }

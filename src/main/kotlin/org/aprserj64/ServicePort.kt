@@ -28,7 +28,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
     while(currentCoroutineContext().isActive){val data=DatagramPacket(ByteArray(4096),4096);try{socket.receive(data)}catch(_:SocketTimeoutException){continue}
      val allowed=config.list("service_peers");if(!data.address.isLoopbackAddress && data.address.hostAddress !in allowed)continue
      if(peers.size<32 || peers.containsKey(data.socketAddress))peers[data.socketAddress]=System.currentTimeMillis()
-     String(data.data,0,data.length,Charsets.US_ASCII).lineSequence().take(16).forEach {line->
+     String(data.data,0,data.length,Charsets.UTF_8).lineSequence().take(16).forEach {line->
       val packet=RadioPacket.parse(line.trim()) ?: Regex("([A-Z0-9-]{3,9}>[^\\r\\n]+)").find(line)?.value?.let {RadioPacket.parse(it)}
       if(packet!=null){if(udpSources.size<4096)udpSources[packet.source]=data.socketAddress;accept(packet)}
      }
@@ -71,7 +71,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
   while(currentCoroutineContext().isActive){
    if(System.currentTimeMillis()-heartbeat>=config.number("service_heartbeat_seconds")*1000L){write("# APRSERJ64 heartbeat");heartbeat=System.currentTimeMillis()}
    val byte=try{input.read()}catch(_:SocketTimeoutException){continue};if(byte<0)return
-   if(byte==10){val value=line.toString().trimEnd('\r');line.clear();if(overflow){overflow=false;continue}
+   if(byte==10){val value=RadioPacket.decodeMonitorText(line.toString()).trimEnd('\r');line.clear();if(overflow){overflow=false;continue}
     if(value.startsWith("user ",true)){
      val parts=value.split(Regex("\\s+"));val who=parts.getOrNull(1)?.uppercase().orEmpty();val index=parts.indexOf("pass");val code=parts.getOrNull(index+1)?.toIntOrNull()
      identity=who;peer.call=who;verified=AprsProtocol.validCallsign(who) && index>0 && code==passcode(who)
@@ -96,7 +96,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
    synchronized(output){output.write((line+"\r\n").toByteArray(Charsets.US_ASCII));output.flush()};return true
   }
   val line=(if(config.protocol=="Syslog-UDP")"<134>APRSERJ64: " else "")+packet.line()+"\r\n"
-  val bytes=line.toByteArray(Charsets.US_ASCII);var sent=false
+  val bytes=line.encodeToByteArray();var sent=false
   udp?.let {socket->peers.entries.removeIf {System.currentTimeMillis()-it.value>600000};peers.keys.filter {recipient==null || udpSources[recipient]==it}.forEach {peer->runCatching {socket.send(DatagramPacket(bytes,bytes.size,peer));sent=true}}}
   clients.forEach {(socket,peer)->
    val now=System.currentTimeMillis()

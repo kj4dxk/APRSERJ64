@@ -61,18 +61,18 @@ class AutomationIntegrationTest {
      writer.write("# logresp N0CALL-12 verified, local\r\n");writer.flush()
      withTimeout(5000){while(model.state.value!=AprsConnectionState.VERIFIED)delay(10)}
      model.database.saveOptions("N0CALL-12","N1CALL",ChatOptions("is",false))
-     model.send("N1CALL","No acknowledgement requested")
+     model.send("N1CALL","Χωρίς επιβεβαίωση")
      model.database.saveOptions("N0CALL-12","N2CALL",ChatOptions("rf",false))
      model.send("N2CALL","RF only must never leak to IS")
      val received=withContext(Dispatchers.IO) {
       val lines=mutableListOf<String>()
-      while(!(lines.any {it.contains(":T#")} && lines.any {it.contains("::BLN1QA")} && lines.any {it.contains(":No acknowledgement requested")} && lines.any {it.substringAfter(':').startsWith('`')})) {
+      while(!(lines.any {it.contains(":T#")} && lines.any {it.contains("::BLN1QA")} && lines.any {it.contains(":Χωρίς επιβεβαίωση")} && lines.any {it.substringAfter(':').startsWith('`')})) {
        lines.add(reader.readLine()?:error("Connection closed"))
       }
       lines
      }
      assertFalse(received.any {"RF only" in it})
-     assertFalse(received.single {"No acknowledgement requested" in it}.contains('{'))
+     assertFalse(received.single {"Χωρίς επιβεβαίωση" in it}.contains('{'))
      assertNotNull(AprsProtocol.parse(received.first {it.substringAfter(':').startsWith('`')},0))
      assertTrue(received.any {"PARM." in it});assertTrue(received.any {"EQNS." in it})
      withTimeout(5000){while(model.database.rows("N0CALL-12","N1CALL").single().status!="SENT")delay(10)}

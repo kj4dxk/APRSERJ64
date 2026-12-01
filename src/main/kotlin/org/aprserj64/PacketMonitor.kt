@@ -47,7 +47,7 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
                     }
                     if(peer==null) {socket.close();continue}
                     launch {try {
-                        val writer=socket.getOutputStream().bufferedWriter(Charsets.US_ASCII)
+                        val writer=socket.getOutputStream().bufferedWriter(Charsets.UTF_8)
                         writer.write("# APRSERJ64 receive-only TNC2 feed\r\n");writer.flush()
                         for(line in peer.queue) {writer.write(line);writer.write("\r\n");writer.flush()}
                     } catch(_: Exception) {} finally {peer.close();peers.remove(peer)}}
