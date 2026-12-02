@@ -30,7 +30,7 @@ internal fun mapSettings(model:AppModel,values:Properties=model.settings)=Proper
 }
 internal fun mapConfigurationKey(model:AppModel,values:Properties=model.settings)=mapSettings(model,values).let {p->
  p.stringPropertyNames().filter {
-  (it.startsWith("map.") && it!=ServicePreferences.TILE_RESOLUTION_KEY) || it in setOf("latitude","longitude",NetworkResource.MAP_TILES.key)
+  (it.startsWith("map.") && it!=ServicePreferences.TILE_RESOLUTION_KEY && it!="map.basic_renderer") || it in setOf("latitude","longitude",NetworkResource.MAP_TILES.key)
  }.associateWith {p.getProperty(it)}
 }
 internal fun trailJson(points:List<AprsFix>):String {

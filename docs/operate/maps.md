@@ -74,3 +74,9 @@ Select a station and choose **Track selected station**. Each tracked callsign ca
 Use **Settings → Tactical overlays** for packet paths, labels, nicknames, prediction duration, PHG, shapes and direction-finding display. A nickname is a local label; it does not change the station's on-air identity. Use **Tools → Selected station**, **Radio DX**, **Direction finding**, **Frequency** and **Platforms** to inspect received information.
 
 See also: [GPX and tracks](../tools/tracks.md), [weather boundaries](../tools/weather.md#weather-warnings-and-boundaries), [blank-map troubleshooting](../help/troubleshooting.md#map-is-blank).
+
+## Blank map or missing RF stations
+
+Choose **Basic map** on the map toolbar. This renderer draws raster tiles, station symbols, and callsign labels independently. It can show heard positions while the tile server is unavailable. Pan by dragging and use the zoom buttons to change scale. Choose **Full map** to return to the layered display. The application remembers the renderer you choose.
+
+If the tile background is still empty, check the selected map source, offline mode, and the download status. A saved area must cover the current location and zoom. For a missing callsign, check the station filters and label settings, then check the port monitor for a packet containing a position.

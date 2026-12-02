@@ -40,7 +40,7 @@ class OperatingFeaturesTest {
     @Test fun editablePresetsFiltersAndSmartSettingsRoundTrip() {
         val home=Files.createTempDirectory("APRS operating test")
         val store=SettingsStore(home)
-        assertEquals(6,store.portPresets.size)
+        assertEquals(1,store.portPresets.count { it.getProperty("protocol")==PortPreferences.PK88 })
         val iss=store.portPresets.single {it.getProperty("name")=="ISS / satellite KISS"}
         assertEquals("ARISS",iss.getProperty("beacon_path"))
         assertFalse(iss.getProperty("is_to_rf").toBoolean())

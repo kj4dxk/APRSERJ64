@@ -1,5 +1,6 @@
 # First-run defaults copied from APRSERJa. Runtime values live in settings.toml.
 [map]
+basic_renderer = false
 tile_resolution = "windows"
 source_name = "pdeffenb"
 project_preset_url = "http://pdeffenb.homeip.net:82/raster/light/{z}/{x}/{y}.png"

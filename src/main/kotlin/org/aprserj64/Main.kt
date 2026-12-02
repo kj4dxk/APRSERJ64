@@ -87,8 +87,9 @@ fun main(args: Array<String>) {
     else model.connectSaved()
     val qaMetrics=startQaMetrics(model)
     application {
+        val bounds=remember {windowBounds(1480,900)}
         Window(icon=AppIcon.window,onCloseRequest={ qaMetrics?.cancel(); model.close(); exitApplication() }, title="APRSERJ64",
-            state=rememberWindowState(width=1480.dp,height=900.dp)) {
+            state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
             MaterialTheme(colors=applicationColors(model)) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
                     Surface(Modifier.fillMaxSize()) { ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window)) { App(model) { qaMetrics?.cancel();model.close();exitApplication() } } }
@@ -584,14 +585,27 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
         }}
     }
-    val mapReady=state.style.loadState == StyleLoadState.Ready
+    var simpleMap by remember(viewSettings.getProperty("map.basic_renderer")) {mutableStateOf(viewSettings.getProperty("map.basic_renderer","false").toBoolean())}
+    val rasterUrl=remember(adaptiveBase,mapSettings) {
+        when {
+            !mapSettings.getProperty("map.online_enabled").toBoolean() -> null
+            adaptiveBase!=null -> adaptiveBase.url
+            offline -> mapSettings.getProperty("map.tile_url")
+            else -> model.offline.onlineTemplate(viewSettings.getProperty("map.tile_url"))
+        }
+    }
+    suspend fun moveMap(update:CameraUpdate) {
+        if(simpleMap) state.setCameraPosition(state.cameraPosition.copy(center=update.center ?: state.cameraPosition.center,zoom=update.zoom ?: state.cameraPosition.zoom))
+        else state.animateCamera(update)
+    }
+    val mapReady=simpleMap || state.style.loadState == StyleLoadState.Ready
     LaunchedEffect(request,mapReady){
         if(request!=null && mapReady){
             if(request.action!="locate"){
                 setMapFollow(request.action=="follow")
             }
             if(request.action!="unfollow")(stations+model.stations.value).firstOrNull {it.callsign==request.call}?.let {
-                state.animateCamera(CameraUpdate(center=Position(it.longitude,it.latitude)))
+                moveMap(CameraUpdate(center=Position(it.longitude,it.latitude)))
             }
         }
     }
@@ -635,7 +649,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     } } }
     LaunchedEffect(selected,mapReady) {
         if(mapReady) stations.firstOrNull {it.callsign==selected}?.let {
-            state.animateCamera(CameraUpdate(center=Position(it.longitude,it.latitude),bearing=0.0,pitch=0.0))
+            moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),bearing=0.0,pitch=0.0))
         }
     }
     val followed=stations.firstOrNull {it.callsign==selected}
@@ -643,8 +657,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     chosenAlert?.let {alert->AlertDialog(onDismissRequest={chosenAlert=null},title={HelpText("${alert.severity}: ${alert.event}")},
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {HelpText(alert.headline);HelpText(alert.description);HelpText("Expires ${alert.expires}")}},
         confirmButton={HelpTextButton(UiHelp.action("Close"),onClick={chosenAlert=null}) {HelpText("Close")}})}
-    LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) state.animateCamera(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
-    LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {state.animateCamera(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
+    LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
+    LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
     Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state) {
         awaitPointerEventScope {
             while(true){
@@ -660,21 +674,28 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             }
         }
     }) {
-        MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
+        if(simpleMap) RasterStationMap(state,rasterUrl,mapSettings.getProperty("map.tile_size").toInt(),mapSettings.getProperty("map.maximum_zoom").toDouble().toInt(),
+            points,labels,viewSettings.getProperty("display.symbols").toBoolean(),{stationLabel(it,viewSettings,weather[it.callsign])},::selectPoint)
+        else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {
             Row {
-                ActionIcon(AppIcons.Add,"Zoom in") {scope.launch {state.animateCamera(CameraUpdate(zoom=(state.cameraPosition.zoom+1).coerceAtMost(viewSettings.getProperty("map.maximum_zoom").toDouble())))}}
-                ActionIcon(AppIcons.Remove,"Zoom out") {scope.launch {state.animateCamera(CameraUpdate(zoom=(state.cameraPosition.zoom-1).coerceAtLeast(viewSettings.getProperty("map.minimum_zoom").toDouble())))}}
-                HelpTextButton(UiHelp.action("Home"),onClick={scope.launch {state.animateCamera(CameraUpdate(center=initial,bearing=0.0,pitch=0.0))}}){HelpText("Home")}
+                ActionIcon(AppIcons.Add,"Zoom in") {scope.launch {moveMap(CameraUpdate(zoom=(state.cameraPosition.zoom+1).coerceAtMost(viewSettings.getProperty("map.maximum_zoom").toDouble())))}}
+                ActionIcon(AppIcons.Remove,"Zoom out") {scope.launch {moveMap(CameraUpdate(zoom=(state.cameraPosition.zoom-1).coerceAtLeast(viewSettings.getProperty("map.minimum_zoom").toDouble())))}}
+                HelpTextButton(UiHelp.action("Home"),onClick={scope.launch {moveMap(CameraUpdate(center=initial,bearing=0.0,pitch=0.0))}}){HelpText("Home")}
                 HelpTextButton(UiHelp.action(if(follow) "Following" else "Follow station"),onClick={setMapFollow(!follow)},enabled=selected!=null || follow){HelpText(if(follow) "Following" else "Follow station")}
+                HelpTextButton(UiHelp.action("Switch map renderer"),onClick={
+                    val next=!simpleMap
+                    val edited=java.util.Properties().apply {putAll(model.settings);setProperty("map.basic_renderer",next.toString())}
+                    if(model.savePreferences(edited,model.entities)) simpleMap=next
+                }) {HelpText(if(simpleMap) "Full map" else "Basic map")}
                 ActionIcon(AppIcons.Search,"Go to coordinates") {showCoordinates=!showCoordinates}
             }
             if(showCoordinates) Column(Modifier.width(400.dp)) {
                 val requests=remember {kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity=1)}
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     HelpField(UiHelp.field("Location"),locationInput,{locationInput=it;coordinateReference=MapLocation(state.cameraPosition.center.latitude,state.cameraPosition.center.longitude)},Modifier.weight(1f).submitPlaceOnEnter(requests,locationResult.location==null && locationInput.isNotBlank()),label={HelpText("Location")},placeholder={HelpText("Place, coordinates, map link or Plus Code")},singleLine=true,isError=locationInput.isNotBlank() && locationResult.location==null,fill=true)
-                    HelpTextButton(UiHelp.action("Go"),onClick={locationResult.location?.let {p->if(follow)setMapFollow(false);scope.launch {state.animateCamera(CameraUpdate(center=Position(p.longitude,p.latitude),bearing=0.0,pitch=0.0))}}},enabled=locationResult.location!=null){HelpText("Go")}
+                    HelpTextButton(UiHelp.action("Go"),onClick={locationResult.location?.let {p->if(follow)setMapFollow(false);scope.launch {moveMap(CameraUpdate(center=Position(p.longitude,p.latitude),bearing=0.0,pitch=0.0))}}},enabled=locationResult.location!=null){HelpText("Go")}
                 }
                 if(locationInput.isNotBlank()) {
                     if(locationResult.location==null) PlaceSearch(locationInput,requests) { point -> locationInput=point.latitude.toString()+", "+point.longitude }

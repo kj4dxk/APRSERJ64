@@ -9,6 +9,7 @@ radius_km = 100
 
 
 [map]
+basic_renderer = false
 tile_resolution = "windows"
 latitude = 28.536725
 longitude = -81.242932

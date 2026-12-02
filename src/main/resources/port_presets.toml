@@ -48,3 +48,9 @@ digi_transforms = []
 frequency_mhz = "437.825"
 notes = "ARISS status checked 2026-11-20: 437.825 MHz packet. Check current status before each pass and tune the radio manually. ARISS path; no terrestrial WIDE aliases. Enable only during a usable pass. Frequency is a reminder, not radio control."
 enabled = false
+
+[[port_presets]]
+name = "AEA PK-88"
+protocol = "AEA PK-88 (KISS)"
+transport = "serial"
+enabled = false

@@ -137,6 +137,7 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
   job=scope.launch(Dispatchers.IO) {try {
    val folder=home.resolve("cache/offline");Files.createDirectories(folder)
    var bytesOnDisk=if(budget==Long.MAX_VALUE) 0L else Files.walk(folder).use {stream->stream.filter {Files.isRegularFile(it)}.mapToLong {Files.size(it)}.sum()}
+   var lastFailure=""
    var failed=0L
    var completed=0L
    for(t in tiles){
@@ -144,19 +145,19 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
     if(!Files.exists(target)) {
      try {
       val response=network.getTile(tileRequest(url,t))
-      require(response.valid)
+      require(response.valid) {"HTTP ${response.status} (${response.type})"}
       val bytes=response.bytes
       check(bytesOnDisk+bytes.size<=budget) {"Storage budget reached"}
       Files.createDirectories(target.parent);val temp=Files.createTempFile(target.parent,"tile-",".tmp")
       try {Files.write(temp,bytes);Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING)}finally{Files.deleteIfExists(temp)}
       bytesOnDisk+=bytes.size
-     }catch(cancelled:CancellationException){throw cancelled}catch(e:IllegalStateException){throw e}catch(e:java.nio.file.FileSystemException){throw e}catch(_:Exception){failed++}
+     }catch(cancelled:CancellationException){throw cancelled}catch(e:IllegalStateException){throw e}catch(e:java.nio.file.FileSystemException){throw e}catch(e:Exception){failed++;lastFailure=" · tile ${t.z}/${t.x}/${t.y}: ${e.message ?: e.javaClass.simpleName}"}
      delay(150)
     }
     completed++
     status.value="$completed/$total tiles · $failed failed"
    }
-   status.value="Download complete: ${total-failed}/$total available"
+   status.value="Download complete: ${total-failed}/$total available$lastFailure"
   }catch(_:CancellationException){status.value="Download cancelled; completed tiles kept"}
    catch(e:Exception){status.value=e.message ?: "Download failed"}
    finally{running.value=false}
