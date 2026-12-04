@@ -44,6 +44,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release
+          mv portable/APRSERJ64.exe .
           sha256sum APRSERJ64.exe > SHA256SUMS
           gh release create "$GITHUB_REF_NAME" APRSERJ64.exe SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file ../RELEASE-NOTES.txt
 
