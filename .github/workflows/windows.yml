@@ -45,4 +45,5 @@ jobs:
         run: |
           cd release
           sha256sum APRSERJ64.exe > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" APRSERJ64.exe SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file ../docs/release-notes-latest.md
+          gh release create "$GITHUB_REF_NAME" APRSERJ64.exe SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file ../RELEASE-NOTES.txt
+
