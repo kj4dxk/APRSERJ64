@@ -92,7 +92,7 @@ fun main(args: Array<String>) {
             state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
             MaterialTheme(colors=applicationColors(model)) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
-                    Surface(Modifier.fillMaxSize()) { ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window)) { App(model) { qaMetrics?.cancel();model.close();exitApplication() } } }
+                    Surface(Modifier.fillMaxSize()) { DesktopMapHost(window,model.settings.getProperty("map.snapshot_renderer","true").toBoolean()) { App(model) { qaMetrics?.cancel();model.close();exitApplication() } } }
                 }
             }
         }
@@ -554,7 +554,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             bitmap.width to bitmap.height
         }
     }
-    val state=rememberMapState(baseStyle=style,initialCameraPosition=initialCamera) {
+    val software=SoftwareMap.current
+    val layers: @Composable @MaplibreComposable () -> Unit = {
         if(adaptiveBase!=null) {
             listOf(renderedRaster,requestedRaster).distinct().forEach { revision -> key(revision) {
                 MapRasterLayer("base-raster-$revision",adaptiveBase.url(revision),mapSettings,"base")
@@ -585,6 +586,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
         }}
     }
+    val state=rememberMapState(baseStyle=style,initialCameraPosition=initialCamera,content=layers)
     var simpleMap by remember(viewSettings.getProperty("map.basic_renderer")) {mutableStateOf(viewSettings.getProperty("map.basic_renderer","false").toBoolean())}
     val rasterUrl=remember(adaptiveBase,mapSettings) {
         when {
@@ -596,9 +598,9 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     }
     suspend fun moveMap(update:CameraUpdate) {
         if(simpleMap) state.setCameraPosition(state.cameraPosition.copy(center=update.center ?: state.cameraPosition.center,zoom=update.zoom ?: state.cameraPosition.zoom))
-        else state.animateCamera(update)
+        else state.moveDesktopCamera(software,update)
     }
-    val mapReady=simpleMap || state.style.loadState == StyleLoadState.Ready
+    val mapReady=simpleMap || software || state.style.loadState == StyleLoadState.Ready
     LaunchedEffect(request,mapReady){
         if(request!=null && mapReady){
             if(request.action!="locate"){
@@ -637,7 +639,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         MapEvent.StyleLoaded -> {mapError=""; println("MAP style loaded")}
         MapEvent.Idle -> {
             if(adaptiveBase!=null && state.style.layers["base-raster-$requestedRaster"]!=null) renderedRaster=requestedRaster
-            println("MAP idle")
+            if(System.getProperty("aprserj64.probe")=="true") println("MAP idle")
         }
         is MapEvent.StyleLoadFailed -> {mapError="Unable to load the map style: ${event.reason}"; System.err.println("MAP style failed: ${event.reason}")}
         is MapEvent.SourceDataFailed -> {
@@ -676,6 +678,13 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     }) {
         if(simpleMap) RasterStationMap(state,rasterUrl,mapSettings.getProperty("map.tile_size").toInt(),mapSettings.getProperty("map.maximum_zoom").toDouble().toInt(),
             points,labels,viewSettings.getProperty("display.symbols").toBoolean(),{stationLabel(it,viewSettings,weather[it.callsign])},::selectPoint)
+        else if(software) SoftwareMapImage(state,style,listOf(data,labels,geometry,trail,requestedRaster,localMap,preferencesRevision),
+            viewSettings.getProperty("map.minimum_zoom").toDouble(),viewSettings.getProperty("map.maximum_zoom").toDouble(),
+            tapped={location->
+                val radius=111195.0*360.0*14/(512*Math.pow(2.0,state.cameraPosition.zoom))*kotlin.math.cos(Math.toRadians(location.latitude))
+                points.map {it to AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))}
+                    .minByOrNull {it.second}?.takeIf {it.second<=radius}?.let {selectPoint(it.first.callsign)}
+            },layers=layers)
         else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {

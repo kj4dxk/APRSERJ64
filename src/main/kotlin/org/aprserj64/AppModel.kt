@@ -289,6 +289,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     }
     private fun recordTraffic(port:String,direction:String,line:String) {
         val packet=line.trimEnd('\r','\n');monitor.record(port,direction,packet)
+        if(direction=="LOG") return
         if(direction=="RX" || port=="APRS-IS")scope.launch {radio?.publishServices(port,packet)}
         automation.observe(direction,packet)
         groups.observe(account.value,direction,packet)

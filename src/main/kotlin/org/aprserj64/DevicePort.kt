@@ -22,7 +22,8 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
                  private val packet: suspend (RadioPacket)->Boolean,
                  private val nmea: (GpsReading)->Unit,
                  private val transmitted: (RadioPacket)->Unit = {}, private val weather:(AprsWeather)->Unit = {},
-                 private val network: NetworkRoutes = NetworkRoutes()) : AutoCloseable {
+                 private val network: NetworkRoutes = NetworkRoutes(),
+                 private val diagnostic: (String)->Unit = {}) : AutoCloseable {
     private val scope=CoroutineScope(parent.coroutineContext+SupervisorJob(parent.coroutineContext[Job]))
     val status=MutableStateFlow(PortStatus(config.name,"Opening",connection=config.connection))
     private val writes=Mutex()
@@ -68,6 +69,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
     private fun trace(message: String) {
         val entry=java.time.Instant.now().toString()+" · "+message
         status.update {it.copy(startupTrace=(it.startupTrace+entry).takeLast(60))}
+        runCatching {diagnostic(entry)}
     }
     private fun own(value: AutoCloseable) = synchronized(lifecycle) {
         if(stopped) {
@@ -138,7 +140,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             port.setComPortTimeouts(SerialPort.TIMEOUT_READ_SEMI_BLOCKING,1000,1000)
             val handle=AutoCloseable {port.closePort()}
             own(handle)
-            check(port.openPort()) {"Unable to open ${config.text("device")}"}
+            check(port.openPort()) {"Unable to open ${config.text("device")}: error ${port.lastErrorCode} at ${port.lastErrorLocation}"}
             own(handle)
             input=port.inputStream
             output=port.outputStream

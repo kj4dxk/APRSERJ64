@@ -107,7 +107,7 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
             val name=config.name
             name to (previous[name]?.takeIf {name in unchanged} ?: DevicePort(config,scope,{events.trySend(name to it).isSuccess},{reading->
                 fixes[name]=if(!reading.valid && reading.position==null) fixes[name]?.copy(valid=false,detail=reading.detail) ?: reading else reading
-            },{packet->traffic(name,"TX",packet.line())},{sample->weatherReadings[name]=sample},network))
+            },{packet->traffic(name,"TX",packet.line())},{sample->weatherReadings[name]=sample},network,{message->traffic(name,"LOG",message)}))
         }
         statusObserver?.cancel()
         val current=devices

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,7 +36,7 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
     val count=1 shl z
     val span=world/count
     val density=LocalDensity.current.density
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val width=maxWidth.value.toDouble()
         val height=maxHeight.value.toDouble()
         val left=(center.longitude+180)/360*world-width/2

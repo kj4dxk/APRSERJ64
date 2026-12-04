@@ -18,7 +18,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class PacketStream(val port: String, val direction: String) {
-    val title get()=if(direction=="RX") "$port received" else "$port sent"
+    val title get()=when(direction){"RX"->"$port received";"LOG"->"$port connection log";else->"$port sent"}
     fun matches(entry: TrafficEntry)=entry.port==port && entry.direction==direction
 }
 
@@ -35,7 +35,7 @@ data class PacketStream(val port: String, val direction: String) {
     var paused by remember {mutableStateOf<List<TrafficEntry>?>(null)}
     var result by remember {mutableStateOf("")}
     val ports by model.portStatuses.collectAsState()
-    val displayed=(paused ?: entries).filter {(stream==null || stream.matches(it)) && (!satellites || it.satellite) && (it.packet.contains(query,true)||it.port.contains(query,true)) && when(category){"RF"->it.port!="APRS-IS";"Duplicates"->it.duplicate;"Invalid"->it.invalid;else->true}}
+    val displayed=(paused ?: entries).filter {(stream==null || stream.matches(it)) && (!satellites || it.satellite) && (it.packet.contains(query,true)||it.port.contains(query,true)) && when(category){"Connection logs"->it.direction=="LOG";"RF"->it.port!="APRS-IS";"Duplicates"->it.duplicate;"Invalid"->it.invalid;else->true}}
     val bounds=remember {windowBounds(if(stream==null) 1100 else 760,if(stream==null) 760 else 520,offset)}
     Window(icon=AppIcon.window,onCloseRequest=dismiss,title="${stream?.title ?: "Packet monitor"} — APRSERJ64",
         state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
@@ -52,7 +52,7 @@ data class PacketStream(val port: String, val direction: String) {
                     HelpTextButton(UiHelp.action("Open packet stream"),onClick={menu=true}) {HelpText("Open packet stream")}
                     DropdownMenu(menu,{menu=false}) {
                         (listOf("APRS-IS")+savedPorts).distinct().forEach {port->
-                            listOf("RX","TX").forEach {direction->
+                            listOf("RX","TX","LOG").forEach {direction->
                                 val selected=PacketStream(port,direction)
                                 HelpMenuItem(UiHelp.action(selected.title),onClick={menu=false;openStream(selected)}) {HelpText(selected.title)}
                             }
@@ -61,7 +61,7 @@ data class PacketStream(val port: String, val direction: String) {
                 }
             }
             Row {HelpCheckbox(UiHelp.action("Satellite paths only"),satellites,{satellites=it});HelpText("Satellite paths only",Modifier.padding(top=12.dp))}
-            Row {listOf("All","RF","Duplicates","Invalid").forEach {name->HelpTextButton(UiHelp.action(if(name==category)"[$name]" else name),onClick={category=name}){HelpText(if(name==category)"[$name]" else name)}}}
+            Row {listOf("All","RF","Duplicates","Invalid","Connection logs").forEach {name->HelpTextButton(UiHelp.action(if(name==category)"[$name]" else name),onClick={category=name}){HelpText(if(name==category)"[$name]" else name)}}}
             if(satellites) HelpTextButton(UiHelp.action("Current ISS radio status"),onClick={java.awt.Desktop.getDesktop().browse(java.net.URI(model.settings.getProperty("services.satellite_status_url")))}) {HelpText("Current ISS radio status")}
             HelpText("$feed · ${displayed.size} packets",fontSize=12.sp)
             if(stream==null || stream.port=="APRS-IS") HelpTextButton("Show the latest APRS-IS server login responses and diagnostic comments. These are separate from station packets.",onClick={showServerMessages=!showServerMessages}) {HelpText(if(showServerMessages) "Hide server responses" else "Show server responses")}

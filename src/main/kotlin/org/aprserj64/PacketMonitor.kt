@@ -66,14 +66,14 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         val position=org.aprsfoundation.core.AprsProtocol.parse(clean,now)
         val table=position?.symbolTable
         val issue=if(table!=null && table !in "/\\0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") "Invalid symbol table or overlay '$table'" else null
-        val invalid=issue!=null || packet==null || packet.payload.firstOrNull() in listOf('!','=','/','@','`','\'') && position==null
+        val invalid=direction!="LOG" && (issue!=null || packet==null || packet.payload.firstOrNull() in listOf('!','=','/','@','`','\'') && position==null)
         entries.value=(entries.value+TrafficEntry(++sequence,now,port,direction,clean,satellite,duplicate,invalid,issue)).takeLast(capacity)
         if(direction=="RX") peers.forEach {if(!it.queue.trySend(clean).isSuccess) {it.close();peers.remove(it)}}
     }
     suspend fun export(snapshot: List<TrafficEntry>): Path=withContext(Dispatchers.IO) {
         val folder=directory.resolve("exports");Files.createDirectories(folder)
         val path=Files.createTempFile(folder,"packets-",".txt")
-        Files.write(path,snapshot.map {it.packet});path
+        Files.write(path,snapshot.map {if(it.direction=="LOG") "# ${java.time.Instant.ofEpochMilli(it.time)} LOG ${it.port}: ${it.packet}" else it.packet});path
     }
     private fun closeFeed() {
         runCatching {server?.close()};server=null;worker?.cancel();worker=null
