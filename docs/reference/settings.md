@@ -38,6 +38,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | --- | --- | --- |
 | `map.basic_renderer` | `false` | basic renderer |
 | `map.snapshot_renderer` | `true` | snapshot renderer |
+| `map.log_repeat_seconds` | `60` | log repeat seconds |
 | `map.tile_resolution` | `"windows"` | tile resolution |
 | `map.latitude` | `28.536725` | latitude |
 | `map.longitude` | `-81.242932` | longitude |

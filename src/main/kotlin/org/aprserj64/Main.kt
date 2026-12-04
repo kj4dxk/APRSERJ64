@@ -78,6 +78,7 @@ fun main(args: Array<String>) {
         javax.swing.JOptionPane.showMessageDialog(null,"Unable to load settings.toml in $home. Check the settings syntax and values. Your file has not been reset.","APRSERJ64",javax.swing.JOptionPane.ERROR_MESSAGE)
         return
     }
+    configureMapDiagnostics(model.settings.getProperty("map.log_repeat_seconds","60").toLong(),System.getProperty("aprserj64.probe")=="true")
     DefaultMapRuntime.configure {
         cacheFile = kotlinx.io.files.Path(home.resolve("cache/tiles.db").toString())
         maximumCacheSizeBytes = model.settings.getProperty("map.cache_megabytes").toLong() * 1024 * 1024

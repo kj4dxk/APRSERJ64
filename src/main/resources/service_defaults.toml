@@ -2,6 +2,7 @@
 [map]
 basic_renderer = false
 snapshot_renderer = true
+log_repeat_seconds = 60
 tile_resolution = "windows"
 source_name = "pdeffenb"
 project_preset_url = "http://pdeffenb.homeip.net:82/raster/light/{z}/{x}/{y}.png"
