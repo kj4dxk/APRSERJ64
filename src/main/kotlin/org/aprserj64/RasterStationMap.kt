@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
@@ -79,7 +79,18 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
             }
         }.pointerInput(visible,density){detectTapGestures {tap->
             visible.minByOrNull {(_,p)->(p*density-tap).getDistance()}?.takeIf {(_,p)->(p*density-tap).getDistance()<18*density}?.let {select(it.first.callsign)}
-        }}) {
+        }}.pointerInput(state,maxZoom){
+            awaitPointerEventScope {
+                while(true){
+                    val event=awaitPointerEvent()
+                    if(event.type==PointerEventType.Scroll){
+                        val change=event.changes.first();val c=state.cameraPosition
+                        state.setCameraPosition(c.copy(zoom=(c.zoom-change.scrollDelta.y).coerceIn(0.0,maxZoom.toDouble())))
+                        change.consume()
+                    }
+                }
+            }
+        }) {
             fun drawAt(image:ImageBitmap,x:Double,y:Double,w:Double,h:Double){
                 val ix=(x*density).roundToInt();val iy=(y*density).roundToInt()
                 drawImage(image,dstOffset=IntOffset(ix,iy),dstSize=IntSize(max(1,((x+w)*density).roundToInt()-ix),max(1,((y+h)*density).roundToInt()-iy)))

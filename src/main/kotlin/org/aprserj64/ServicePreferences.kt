@@ -37,6 +37,7 @@ object ServicePreferences {
         require(values.getProperty(TILE_RESOLUTION_KEY,"windows") in tileResolutionOptions) {"Choose a valid tile resolution"}
         require(values.getProperty("map.cache_megabytes").toInt() in 1..4096)
         require(values.getProperty("map.maximum_fps").toInt() in 1..60)
+        require(values.getProperty("map.log_repeat_seconds","60").toLong() in 0..86400) {"Map log repeat interval must be 0–86400 seconds"}
         require(decimal("base_opacity") in 0.0..1.0 && decimal("overlay_opacity") in 0.0..1.0)
         fun url(value: String) { val uri=URI(value.replace("{z}","0").replace("{x}","0").replace("{y}","0")); require(uri.scheme in listOf("http","https") && uri.host!=null) }
         fields.filter {it.key.endsWith("url")}.forEach {field ->

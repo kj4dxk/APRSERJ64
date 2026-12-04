@@ -662,7 +662,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         confirmButton={HelpTextButton(UiHelp.action("Close"),onClick={chosenAlert=null}) {HelpText("Close")}})}
     LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
     LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
-    Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state) {
+    Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state,software,simpleMap,points) {
         awaitPointerEventScope {
             while(true){
                 val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -670,8 +670,14 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     val point=event.changes.first().position
                     val anchor=DpOffset(point.x.toDp(),point.y.toDp())
                     scope.launch {
-                        val hits=state.queryRenderedFeatures(anchor,layerIds=setOf("aprs-stations"))
-                        hits.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let {menuTarget=it to anchor}
+                        val call=if(software || simpleMap) {
+                            val camera=state.cameraPosition
+                            val location=offsetPosition(camera.center,camera.zoom,(point.x-dimensions.width/2.0)/density,(point.y-dimensions.height/2.0)/density)
+                            val radius=111195.0*360.0*18/(512*Math.pow(2.0,camera.zoom))*kotlin.math.cos(Math.toRadians(location.latitude))
+                            points.minByOrNull {AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))}
+                                ?.takeIf {AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))<=radius}?.callsign
+                        } else state.queryRenderedFeatures(anchor,layerIds=setOf("aprs-stations")).firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content
+                        call?.let {menuTarget=it to anchor}
                     }
                 }
             }
