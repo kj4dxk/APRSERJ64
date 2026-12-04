@@ -1,0 +1,48 @@
+name: Publish tested Windows artifact
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+      tag:
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,urllib.request
+          run=os.environ['RUN_ID'];tag=os.environ['TAG']
+          assert run.isdigit() and re.fullmatch(r'\d{4}\.\d{2}\.\d{2}\.\d{4}',tag)
+          def get(path):
+              req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              with urllib.request.urlopen(req) as response:return json.load(response)
+          workflow=get('/actions/runs/'+run)
+          ref=get('/git/ref/tags/'+tag)
+          assert workflow['head_sha']==ref['object']['sha']
+          assert any(j['name']=='build' and j['conclusion']=='success' for j in get('/actions/runs/'+run+'/jobs')['jobs'])
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: APRSERJ64-windows
+          path: release
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Publish verified executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd release/portable
+          sha256sum APRSERJ64.exe > SHA256SUMS
+          gh release upload "$TAG" APRSERJ64.exe SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
