@@ -12,6 +12,7 @@ import androidx.compose.ui.awt.ComposeWindow
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
 import kotlinx.coroutines.CancellationException
@@ -36,7 +37,9 @@ internal val SoftwareMap = compositionLocalOf { false }
         }
     }
     CompositionLocalProvider(SoftwareMap provides software) {
-        ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window), content=content)
+        if (MapEngineAvailability.available) {
+            ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window), content=content)
+        } else content()
     }
 }
 
@@ -103,4 +106,16 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
         image?.let { Image(it,"Station map",Modifier.fillMaxSize()) }
         if(failure.isNotBlank()) HelpText(failure,Modifier.align(androidx.compose.ui.Alignment.BottomStart))
     }
+}
+
+/** A camera-only state: MapLibre explicitly supports this without starting its native engine. */
+@Composable internal fun rememberDesktopMapState(
+    baseStyle: BaseStyle, initialCameraPosition: org.maplibre.compose.camera.CameraPosition,
+    content: @Composable @MaplibreComposable () -> Unit = {}
+): MapState {
+    var result: MapState? = null
+    CompositionLocalProvider(LocalInspectionMode provides !MapEngineAvailability.available) {
+        result = rememberMapState(baseStyle=baseStyle, initialCameraPosition=initialCameraPosition, content=content)
+    }
+    return checkNotNull(result)
 }

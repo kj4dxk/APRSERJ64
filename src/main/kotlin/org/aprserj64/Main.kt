@@ -587,8 +587,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
         }}
     }
-    val state=rememberMapState(baseStyle=style,initialCameraPosition=initialCamera,content=layers)
-    var simpleMap by remember(viewSettings.getProperty("map.basic_renderer")) {mutableStateOf(viewSettings.getProperty("map.basic_renderer","false").toBoolean())}
+    val state=rememberDesktopMapState(baseStyle=style,initialCameraPosition=initialCamera,content=layers)
+    var simpleMap by remember(viewSettings.getProperty("map.basic_renderer")) {mutableStateOf(!MapEngineAvailability.available || viewSettings.getProperty("map.basic_renderer","false").toBoolean())}
     val rasterUrl=remember(adaptiveBase,mapSettings) {
         when {
             !mapSettings.getProperty("map.online_enabled").toBoolean() -> null
@@ -625,7 +625,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             model.viewAreas(viewport,areas)
         }
     }
-    var mapError by remember {mutableStateOf("")}
+    var mapError by remember {mutableStateOf(if(MapEngineAvailability.available) "" else "Basic map is active because Full map is unavailable on this computer.")}
     LaunchedEffect(state) {
         if(System.getProperty("aprserj64.probe") == "true") {
             delay(15_000)
@@ -700,7 +700,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 ActionIcon(AppIcons.Remove,"Zoom out") {scope.launch {moveMap(CameraUpdate(zoom=(state.cameraPosition.zoom-1).coerceAtLeast(viewSettings.getProperty("map.minimum_zoom").toDouble())))}}
                 HelpTextButton(UiHelp.action("Home"),onClick={scope.launch {moveMap(CameraUpdate(center=initial,bearing=0.0,pitch=0.0))}}){HelpText("Home")}
                 HelpTextButton(UiHelp.action(if(follow) "Following" else "Follow station"),onClick={setMapFollow(!follow)},enabled=selected!=null || follow){HelpText(if(follow) "Following" else "Follow station")}
-                HelpTextButton(UiHelp.action("Switch map renderer"),onClick={
+                HelpTextButton(UiHelp.action("Switch map renderer"),enabled=MapEngineAvailability.available,onClick={
                     val next=!simpleMap
                     val edited=java.util.Properties().apply {putAll(model.settings);setProperty("map.basic_renderer",next.toString())}
                     if(model.savePreferences(edited,model.entities)) simpleMap=next
