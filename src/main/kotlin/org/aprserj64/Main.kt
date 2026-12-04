@@ -733,7 +733,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             else viewSettings.getProperty("map.attribution")
         HelpText(attribution,Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.White.copy(alpha=0.88f))
             .clickable {Desktop.getDesktop().browse(URI(viewSettings.getProperty("map.attribution_url")))}.padding(5.dp),color=Color(0xFF263740),fontSize=11.sp)
-        if(mapError.isNotEmpty()) HelpText(mapError,Modifier.align(Alignment.TopStart).padding(12.dp).background(Panel).padding(10.dp),color=Accent,fontSize=12.sp)
+        if(mapError.isNotEmpty()) HelpText(mapError,Modifier.align(Alignment.BottomStart).padding(start=12.dp,bottom=36.dp).widthIn(max=420.dp).background(Panel).padding(10.dp),color=Accent,fontSize=12.sp)
     }
 }
 
