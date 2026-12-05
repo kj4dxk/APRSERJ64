@@ -45,7 +45,17 @@ class ExtendedFeaturesTest {
    assertEquals(now-40*60000,restored.getValue("W1OLD").heardAtMillis)
    assertEquals('>',restored.getValue("W1NEW").symbol)
    assertTrue(model.updateFeature("display.restore_stations","false"))
-   withTimeout(5000){while(model.stations.value.isNotEmpty()) delay(30)}
+   withTimeout(5000){while(model.stations.value.isNotEmpty())delay(30)}
+   assertTrue(model.updateFeature("display.restore_stations","true"))
+   withTimeout(5000){while(model.stations.value.size<2)delay(30)}
+   assertTrue(model.updateFeature("display.cleared_before_millis",now.toString()))
+   withTimeout(5000){while(model.stations.value.isNotEmpty())delay(30)}
+   assertTrue(model.archive.lastPositions().any {it.callsign=="W1NEW"})
+   assertEquals(now.toString(),SettingsStore(home).values.getProperty("display.cleared_before_millis"))
+   val fresh=System.currentTimeMillis()+1
+   model.archive.offer("W1FRESH>APRS:!2832.22N/08114.60W>new reception",fresh)
+   withTimeout(5000){while(model.stations.value.none {it.callsign=="W1FRESH"})delay(30)}
+   assertEquals(setOf("W1FRESH"),model.stations.value.map {it.callsign}.toSet())
   } finally {model.close()}
  }
  @Test fun persistentTracksObservationsAndExports():Unit=runBlocking {
