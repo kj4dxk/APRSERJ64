@@ -41,6 +41,9 @@ internal object SettingsInterchange {
     private fun literal(value: Any): String = when(value) {
         is String -> quoted(value)
         is Double -> when {value.isNaN()->"nan"; value==Double.POSITIVE_INFINITY->"inf"; value==Double.NEGATIVE_INFINITY->"-inf"; else->value.toString()}
+        is java.time.LocalTime -> java.time.format.DateTimeFormatter.ISO_LOCAL_TIME.format(value)
+        is java.time.LocalDateTime -> java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(value)
+        is java.time.OffsetDateTime -> java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(value)
         is List<*> -> value.joinToString(", ","[","]") {literal(checkNotNull(it))}
         is Map<*,*> -> value.entries.joinToString(", ","{","}") {quoted(it.key.toString())+" = "+literal(checkNotNull(it.value))}
         else -> value.toString() // Boolean, integer and TOML date/time types.

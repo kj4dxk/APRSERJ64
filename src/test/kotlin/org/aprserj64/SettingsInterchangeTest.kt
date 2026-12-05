@@ -48,6 +48,9 @@ class SettingsInterchangeTest {
             local = 2026-12-05T10:20:30
             offset = 2026-12-05T10:20:30-05:00
             time = 10:20:30
+            zero_seconds = 10:20:00
+            local_zero = 2026-12-05T10:20:00
+            offset_zero = 2026-12-05T10:20:00Z
             numbers = [1, 2.5, inf, nan]
             empty = []
             [[extensions.items]]
@@ -68,7 +71,7 @@ class SettingsInterchangeTest {
         assertEquals(1700000000000L,after.getLong("display.cleared_before_millis"))
         assertEquals("dark",after.getString("display.theme"))
     }
-    @Test fun namedPortExtensionsFollowRenamesAndDeletionsDoNotComeBack() {
+    @Test fun namedPortExtensionsFollowReorderingAndDeletionsDoNotComeBack() {
         val root=Files.createTempDirectory("settings ports ")
         Files.writeString(root.resolve("settings.toml"),"""
             [[ports]]
