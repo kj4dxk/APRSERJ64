@@ -70,28 +70,39 @@ private val Muted:Color @Composable get()=if(MaterialTheme.colors.isLight)Color(
 @OptIn(org.maplibre.compose.util.ExperimentalMaplibreComposeApi::class)
 fun main(args: Array<String>) {
     val home = PortableHome.resolve()
-    PortableHome.prepare(home)
-    SerialDevices.prepare(home)
     if("--probe" in args) System.setProperty("aprserj64.probe","true")
     val demoMode = "--demo" in args || System.getProperty("aprserj64.demo") == "true"
-    val model = try {AppModel(home, demoMode)} catch(_: Exception) {
-        javax.swing.JOptionPane.showMessageDialog(null,"Unable to load settings.toml in $home. Check the settings syntax and values. Your file has not been reset.","APRSERJ64",javax.swing.JOptionPane.ERROR_MESSAGE)
-        return
+    fun loadModel():Result<AppModel> {
+        var candidate:AppModel?=null
+        return try {
+            PortableHome.prepare(home)
+            SerialDevices.prepare(home)
+            val model=AppModel(home,demoMode);candidate=model
+            configureMapDiagnostics(model.settings.getProperty("map.log_repeat_seconds","60").toLong(),System.getProperty("aprserj64.probe")=="true")
+            DefaultMapRuntime.configure {
+                cacheFile = kotlinx.io.files.Path(home.resolve("cache/tiles.db").toString())
+                maximumCacheSizeBytes = model.settings.getProperty("map.cache_megabytes").toLong() * 1024 * 1024
+            }
+            println("APRSERJ64 ${AppVersion.value} | Java ${System.getProperty("java.version")} | Vulkan / Direct3D12 | home=$home")
+            if(demoMode) model.localDemo() else model.connectSaved()
+            Result.success(model)
+        } catch(error:Exception) {
+            runCatching {candidate?.close()}
+            Result.failure(error)
+        }
     }
-    configureMapDiagnostics(model.settings.getProperty("map.log_repeat_seconds","60").toLong(),System.getProperty("aprserj64.probe")=="true")
-    DefaultMapRuntime.configure {
-        cacheFile = kotlinx.io.files.Path(home.resolve("cache/tiles.db").toString())
-        maximumCacheSizeBytes = model.settings.getProperty("map.cache_megabytes").toLong() * 1024 * 1024
-    }
-    println("APRSERJ64 ${AppVersion.value} | Java ${System.getProperty("java.version")} | Vulkan / Direct3D12 | home=$home")
-    if(demoMode) model.localDemo()
-    else model.connectSaved()
-    val qaMetrics=startQaMetrics(model)
     application {
+        var startup by remember {mutableStateOf(loadModel())}
+        val model=startup.getOrNull()
+        val qaMetrics=remember(model) {model?.let {startQaMetrics(it)}}
         val bounds=remember {windowBounds(1480,900)}
-        Window(icon=AppIcon.window,onCloseRequest={ qaMetrics?.cancel(); model.close(); exitApplication() }, title="APRSERJ64",
+        Window(icon=AppIcon.window,onCloseRequest={ qaMetrics?.cancel(); model?.close(); exitApplication() }, title="APRSERJ64",
             state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
-            MaterialTheme(colors=applicationColors(model)) {
+            if(model==null) {
+                MaterialTheme {Surface(Modifier.fillMaxSize()) {
+                    StartupRecovery(home,requireNotNull(startup.exceptionOrNull()),onRetry={startup=loadModel()},onClose={exitApplication()})
+                }}
+            } else MaterialTheme(colors=applicationColors(model)) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
                     Surface(Modifier.fillMaxSize()) { DesktopMapHost(window,model.settings.getProperty("map.snapshot_renderer","true").toBoolean()) { App(model) { qaMetrics?.cancel();model.close();exitApplication() } } }
                 }
@@ -184,14 +195,14 @@ fun main(args: Array<String>) {
     var portWorkspace by remember {mutableStateOf(false)}
     fun checkUpdates() {
         if(checking)return
-        checking=true;updateStatus="Checking GitHub for a newer release…"
+        checking=true;updateStatus="Checking GitHub for a newer releaseâ€¦"
         scope.launch {
             var worker:UpdateWorker?=null
             try {
                 worker=UpdateWorker.start(model.directory,model.settings.getProperty("services.release_api_url"))
                 updateWorker=worker
                 while(worker.process.isAlive) {
-                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified update…";closeForUpdate();break}
+                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified updateâ€¦";closeForUpdate();break}
                     updateVersion=worker.confirmation()
                     worker.read("status")?.takeIf {it.isNotBlank()}?.let {updateStatus=it}
                     delay(250)
@@ -206,7 +217,7 @@ fun main(args: Array<String>) {
     val updateContent:@Composable ()->Unit = {
         UpdateRibbon(updateStatus,checking,available=updateVersion,
             onInstall={runCatching {updateWorker?.approve()}.onFailure {updateStatus=it.message ?: "Unable to confirm update."};updateVersion=null},
-            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling update…"},
+            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling updateâ€¦"},
             onDismiss={updateStatus=""})
     }
     fun navigate(destination:String) {

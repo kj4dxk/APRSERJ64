@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.*
 import org.aprsfoundation.core.*
 
 class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
+    private val store = SettingsStore(directory)
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Default)
     val database = ChatDatabase(directory.resolve("data/chats.sqlite"))
     val account = MutableStateFlow("")
@@ -57,7 +58,6 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     private val internetStations=MutableStateFlow<List<AprsStation>>(emptyList())
     val portStatuses=MutableStateFlow<List<PortStatus>>(emptyList())
     @Volatile private var stress = false
-    private val store = SettingsStore(directory)
     val settings = store.values
     internal val network=NetworkRoutes(settings::getProperty)
     val servers get() = store.servers
