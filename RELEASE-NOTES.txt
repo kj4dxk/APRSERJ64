@@ -1,5 +1,6 @@
-2026.12.05.0517
+2026.12.05.0725
 
+- Startup recovery follows the operating-system color theme instead of using a fixed light palette. The main interface continues to respect Follow operating system, Dark and Light choices.
 - Startup settings errors appear inside the main window with Retry and the settings-folder location. Invalid files and saved data are preserved. Encoding errors explain how to save UTF-8; no settings contents or credentials are shown.
 - Find Updates in Settings search, About and the Help ribbon. Progress, errors and install/restart choices stay in the app information ribbon; no updater pop-up dialogs.
 - Windows updater: support renamed portable EXEs and folders with spaces, identify the launcher reliably, show streamed download progress, and cancel cleanly if the application is closed during download. Verify SHA-256 through .NET without relying on Get-FileHash.

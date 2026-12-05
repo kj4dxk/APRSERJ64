@@ -102,7 +102,7 @@ fun main(args: Array<String>) {
         Window(icon=AppIcon.window,onCloseRequest={ qaMetrics?.cancel(); model?.close(); exitApplication() }, title="APRSERJ64",
             state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
             if(model==null) {
-                MaterialTheme {Surface(Modifier.fillMaxSize()) {
+                MaterialTheme(colors=applicationColors("system")) {Surface(Modifier.fillMaxSize()) {
                     StartupRecovery(home,requireNotNull(outcome.exceptionOrNull()),onRetry={if(startup.isFailure)startup=loadModel()},onClose={exitApplication()})
                 }}
             } else MaterialTheme(colors=applicationColors(model)) {
