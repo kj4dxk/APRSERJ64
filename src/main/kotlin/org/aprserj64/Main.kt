@@ -870,6 +870,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     var pass by remember {mutableStateOf(model.settings.getProperty("passcode",""))}
     var manual by remember {mutableStateOf(ConnectionSetup.problem(call,pass)==null)}
     var imported by remember {mutableStateOf(false)}
+    var importedPosition by remember {mutableStateOf(false)}
+    var importedAltitude by remember {mutableStateOf<Double?>(null)}
     var importMessage by remember {mutableStateOf("")}
     var ssidMenu by remember {mutableStateOf(false)}
 
@@ -910,6 +912,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                         call=profile.call;pass=profile.pass;receiveOnly=profile.receiveOnly
                         importedAltitude=profile.altitudeMeters
                         profile.endpoint?.let {host=it;preset=presets.indexOfFirst {server->server.endpoint==it}}
+                        importedPosition=profile.latitude!=null && profile.longitude!=null
                         if(profile.latitude!=null && profile.longitude!=null){lat=profile.latitude.toString();lon=profile.longitude.toString()}
                         imported=true;manual=false;validation="";importMessage=""
                     } catch(e:Exception) {importMessage=if(e is IllegalArgumentException && e.message in listOf("Choose an APRSIS32 XML file under 32 MB.","Choose an APRSIS32 configuration XML file.","This XML has no usable station callsign.","The saved APRS-IS passcode is invalid. Use manual setup.")) e.message.orEmpty() else "Unable to import this APRSIS32 configuration. Check the file or use manual setup."}
@@ -997,7 +1000,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 if(validation.isBlank() && runCatching {AprsEndpoint.parse(host)}.isFailure) validation="Enter a valid APRS-IS server hostname and port, or choose a server from the list."
                 if(validation.isBlank() && runCatching {MapLocation(lat.toDouble(),lon.toDouble())}.isFailure) validation="Enter a valid receive-area center and check its decoded coordinates."
                 if(validation.isBlank()) {
-                    if(model.connect(call,credential,host,lat.toDoubleOrNull()?:Double.NaN,lon.toDoubleOrNull()?:Double.NaN,true)) dismiss()
+                    if(model.connect(call,credential,host,lat.toDoubleOrNull()?:Double.NaN,lon.toDoubleOrNull()?:Double.NaN,true,importFixedPosition=importedPosition,importAltitudeMeters=importedAltitude)) dismiss()
                     else validation=model.error.value
                 }
             }){HelpText("Save & connect")}}

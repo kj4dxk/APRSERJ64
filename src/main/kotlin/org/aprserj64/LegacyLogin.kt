@@ -9,7 +9,7 @@ import org.aprsfoundation.core.AprsEndpoint
 
 internal class LegacyLogin(val call:String, val pass:String, val endpoint:String?, val latitude:Double?, val longitude:Double?, val receiveOnly:Boolean,val altitudeMeters:Double?=null)
 
-internal fun readLegacyLogin(path:Path):LegacyLogin {
+internal fun readLegacyRoot(path:Path):Element {
     require(Files.size(path) in 1..32L*1024*1024) { "Choose an APRSIS32 XML file under 32 MB." }
     val factory=DocumentBuilderFactory.newInstance().apply {
         setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)
@@ -18,6 +18,11 @@ internal fun readLegacyLogin(path:Path):LegacyLogin {
     }
     val root=Files.newInputStream(path).use { factory.newDocumentBuilder().parse(it).documentElement }
     require(root.tagName=="APRSISCE") { "Choose an APRSIS32 configuration XML file." }
+    return root
+}
+
+internal fun readLegacyLogin(path:Path):LegacyLogin {
+    val root=readLegacyRoot(path)
     fun field(name:String):String? {
         val nodes=root.getElementsByTagName(name)
         return (0 until nodes.length).map {nodes.item(it) as Element}.firstOrNull {it.parentNode==root}?.textContent?.trim()?.ifEmpty {null}

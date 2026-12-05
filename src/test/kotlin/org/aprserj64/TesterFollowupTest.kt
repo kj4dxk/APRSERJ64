@@ -19,7 +19,7 @@ class TesterFollowupTest {
    assertEquals(123.45,readLegacyLogin(file).altitudeMeters)
   } finally {Files.delete(file)}
  }
- @Test fun feedReceivesPositionsAndNeverTransmitsPackets()=runBlocking {
+ @Test fun feedReceivesPositionsAndNeverTransmitsPackets():Unit=runBlocking {
   val server=ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))
   val received=CompletableDeferred<RadioPacket>()
   val peer=async(Dispatchers.IO) {

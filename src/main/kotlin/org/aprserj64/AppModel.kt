@@ -155,7 +155,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         }
         startBeacons(current,account.value)
     }
-    fun connect(call: String, password: String, endpoint: String, latitude: Double, longitude: Double, autoConnect: Boolean = true): Boolean {
+    fun connect(call: String, password: String, endpoint: String, latitude: Double, longitude: Double, autoConnect: Boolean = true, importFixedPosition: Boolean = false, importAltitudeMeters:Double? = null): Boolean {
         try {
             val address = AprsEndpoint.parse(endpoint)
             val config = AprsIsConfig(ConnectionSetup.normalizedCall(call),password.trim().ifBlank { "-1" },address.host,address.port,
@@ -165,6 +165,11 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             settings.setProperty("callsign", config.callsign); settings.setProperty("endpoint",endpoint)
             settings.setProperty("passcode", config.passcode)
             settings.setProperty("autoConnect", autoConnect.toString())
+            if(importFixedPosition && settings.getProperty("position.source")=="fixed") {
+                settings.setProperty("position.latitude",latitude.toString())
+                settings.setProperty("position.longitude",longitude.toString())
+                importAltitudeMeters?.takeIf {it.isFinite()}?.let {settings.setProperty("position.altitude_meters",it.toString())}
+            }
             settings.setProperty("latitude",latitude.toString()); settings.setProperty("longitude",longitude.toString())
             store.save()
             disconnect()
