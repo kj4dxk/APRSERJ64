@@ -222,6 +222,7 @@ route = "is"
 ports = []
 
 [display]
+cleared_before_millis = 0
 theme = "system"
 units = "imperial"
 search = ""

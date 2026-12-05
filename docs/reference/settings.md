@@ -225,6 +225,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `display.cleared_before_millis` | `0` | Hide received positions at or before this time (Unix milliseconds) |
 | `display.theme` | `"system"` | Window color theme |
 | `display.units` | `"imperial"` | Display units |
 | `display.search` | `""` | Station search |
