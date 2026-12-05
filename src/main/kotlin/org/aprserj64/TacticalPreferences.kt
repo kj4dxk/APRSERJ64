@@ -10,6 +10,7 @@ object TacticalPreferences {
   BeaconField("tactical.nicknames","Nicknames: CALLSIGN=Name, one per line","[]",SettingKind.STRINGS),
   BeaconField("tactical.labels","Map labels","all",choices=listOf("none","selected","all")),
   BeaconField("tactical.maximum_labels","Maximum map labels","100",SettingKind.INTEGER),
+  BeaconField("tactical.label_ambiguity","Include position ambiguity in map labels","false",SettingKind.BOOLEAN),
   BeaconField("tactical.label_speed","Include reported speed","true",SettingKind.BOOLEAN),
   BeaconField("tactical.label_altitude","Include reported altitude","true",SettingKind.BOOLEAN),
   BeaconField("tactical.label_weather","Include received weather","true",SettingKind.BOOLEAN),

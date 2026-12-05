@@ -51,6 +51,7 @@ internal static class Launcher {
                     info.RedirectStandardError = true;
                     info.EnvironmentVariables["APRSERJ64_HOME"] = root;
                     info.EnvironmentVariables["APRSERJ64_LAUNCHER"] = Assembly.GetExecutingAssembly().Location;
+                    info.EnvironmentVariables["APRSERJ64_LAUNCHER_PID"] = Process.GetCurrentProcess().Id.ToString();
                     string temp = Path.Combine(root, "cache", "tmp");
                     info.EnvironmentVariables["TEMP"] = temp;
                     info.EnvironmentVariables["TMP"] = temp;

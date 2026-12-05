@@ -1,6 +1,8 @@
 param([Parameter(Mandatory)][string]$Target,[Parameter(Mandatory)][int]$LauncherId,
       [Parameter(Mandatory)][string]$Current,[Parameter(Mandatory)][string]$ReleaseApi)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Windows.Forms
 $stage = $PSScriptRoot
 $ready = Join-Path $stage 'ready'
@@ -16,6 +18,10 @@ function Notice([string]$message) {
 try {
     if ($ReleaseApi -ine 'https://api.github.com/repos/kj4dxk/APRSERJ64/releases/latest') {throw 'Use the official APRSERJ64 stable-release endpoint'}
     Set-Content -LiteralPath (Join-Path $stage 'status') -Value 'Checking GitHub'
+    # Open the original process handle before network work, preventing PID-reuse races.
+    $old = Get-Process -Id $LauncherId -ErrorAction SilentlyContinue
+    if (!$old) { return }
+    $null = $old.Handle
     $release = Invoke-RestMethod -Uri $ReleaseApi -TimeoutSec 30
     $version = [string]$release.tag_name
     if ($release.draft -or $release.prerelease -or $version -notmatch '^\d{4}\.\d{2}\.\d{2}\.\d{4}$') { throw 'Invalid stable release' }
@@ -30,10 +36,32 @@ try {
     if ($reply -ne 'Yes') { return }
     Write-Host "Downloading APRSERJ64 $version..."
     Set-Content -LiteralPath (Join-Path $stage 'status') -Value "Downloading $version"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $download -TimeoutSec 600
+    Add-Type -AssemblyName System.Net.Http
+    $http = New-Object Net.Http.HttpClient
+    $http.Timeout = [TimeSpan]::FromMinutes(10)
+    $response = $null; $stream = $null; $output = $null
+    try {
+        $response = $http.GetAsync($url,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $null = $response.EnsureSuccessStatusCode()
+        $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+        $output = [IO.File]::Create($download)
+        $buffer = New-Object byte[] 131072
+        $bytes = 0L; $last = [DateTime]::MinValue
+        while (($read = $stream.ReadAsync($buffer,0,$buffer.Length).GetAwaiter().GetResult()) -gt 0) {
+            if ($old.HasExited) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed during download'; return }
+            $output.Write($buffer,0,$read); $bytes += $read
+            if (([DateTime]::UtcNow-$last).TotalSeconds -ge 1) {
+                Set-Content -LiteralPath (Join-Path $stage 'status') -Value ("Downloading {0}: {1:N1} MiB" -f $version,($bytes/1MB))
+                $last = [DateTime]::UtcNow
+            }
+        }
+    } finally {
+        if ($output) {$output.Dispose()}; if ($stream) {$stream.Dispose()}
+        if ($response) {$response.Dispose()}; $http.Dispose()
+    }
     if ((Get-FileHash -LiteralPath $download).Hash -ne $asset[0].digest.Substring(7) -or
         (Get-Item -LiteralPath $download).VersionInfo.ProductVersion -cne $version) { throw 'Downloaded executable failed verification' }
-    $old = Get-Process -Id $LauncherId
+    if ($old.HasExited) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed before installation'; return }
     [IO.File]::WriteAllText((Join-Path $stage 'restart'),'')
     if (!$old.WaitForExit(90000)) { throw 'Timed out waiting for APRSERJ64 to close' }
     Install-VerifiedUpdate $Target $stage $version $log

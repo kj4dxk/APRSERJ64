@@ -908,6 +908,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     try {
                         val profile=readLegacyLogin(picker.selectedFile.toPath())
                         call=profile.call;pass=profile.pass;receiveOnly=profile.receiveOnly
+                        importedAltitude=profile.altitudeMeters
                         profile.endpoint?.let {host=it;preset=presets.indexOfFirst {server->server.endpoint==it}}
                         if(profile.latitude!=null && profile.longitude!=null){lat=profile.latitude.toString();lon=profile.longitude.toString()}
                         imported=true;manual=false;validation="";importMessage=""
@@ -1017,10 +1018,10 @@ private val stationSort=listOf("callsign" to "Callsign","recent" to "Most recent
 
 @Composable private fun CommandGroup(label:String,commands:@Composable RowScope.()->Unit) {
     Column(Modifier.padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Row(Modifier.height(52.dp),verticalAlignment=Alignment.CenterVertically,content=commands)
+        Row(Modifier.height(34.dp),verticalAlignment=Alignment.CenterVertically,content=commands)
         Text(label,color=Muted,fontSize=11.sp)
     }
-    Divider(Modifier.height(66.dp).width(1.dp))
+    Divider(Modifier.height(48.dp).width(1.dp))
 }
 
 @Composable private fun Command(label:String,enabled:Boolean=true,icon:androidx.compose.ui.graphics.vector.ImageVector?=null,action:()->Unit) {

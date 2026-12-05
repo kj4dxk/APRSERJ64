@@ -1,6 +1,8 @@
-APRSERJ64 2026.12.04.1525
+2026.12.04.2355
 
-Fix startup crash on Windows computers where the Vulkan loader cannot initialize.
-Automatically use the raster Basic map without starting the native map engine.
-Keep stations, labels, map controls, tracking windows and offline area selection available.
-Preserve the saved Full map preference for computers where graphics support becomes available later.
+- Windows updater: support renamed portable EXEs and folders with spaces, identify the launcher reliably, show streamed download progress, and cancel cleanly if the application is closed during download.
+- Linux updater: keep the application open after downloading; offer explicit Restart now or Later choices.
+- Decode raw APRS NMEA GPS position reports, retaining separate callsign SSIDs. Invalid GPS fixes and corrupt checksums remain rejected.
+- Add a receive-only APRS-IS feed port for regional feeds; import legacy CWOP receive ports with this meaning while preserving CWOP weather uploading separately.
+- Import fixed altitude and supported object beacons from APRSIS32 XML into the editable draft, preserving routing and enable choices. Existing objects are retained; unsupported entries are reported.
+- Reduce expanded ribbon height. Make ambiguity text in map labels optional; station details retain the accuracy information.

@@ -60,6 +60,24 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
                     HelpTextButton(UiHelp.action("Redo"),onClick={draft.redo();failure="";wiring=false;if(draft.devices.none {it.id==selected}) selected=draft.devices.firstOrNull()?.id},enabled=draft.canRedo) {HelpText("Redo")}
                     HelpTextButton(UiHelp.action("Reload saved"),onClick={if(draft.dirty) confirm="reload" else {draft=PortWorkspaceDraft(model.settings,model.ports,model.entities);selected=draft.devices.firstOrNull()?.id}}) {HelpText("Reload saved")}
                     Spacer(Modifier.width(12.dp))
+                    HelpTextButton("Import supported radio connections from APRSIS32 XML into this draft. Review the ports before Apply.",onClick={
+                        val picker=javax.swing.JFileChooser().apply {dialogTitle="Import APRSIS32 radio ports"}
+                        if(picker.showOpenDialog(null)==javax.swing.JFileChooser.APPROVE_OPTION) {
+                            try {
+                                val result=readLegacyPorts(picker.selectedFile.toPath())
+                                require(draft.devices.size+result.ports.size<=32){"At most 32 ports can be configured"}
+                                require(draft.objects.size+result.objects.count {p->draft.objects.none {it["name"]==p.getProperty("name")}}<=32){"At most 32 objects can be configured"}
+                                draft.change {
+                                    result.ports.forEach {p->p.setProperty("name",draft.uniqueName(p.getProperty("name")));draft.add(p)}
+                                    result.objects.filter {p->draft.objects.none {it["name"]==p.getProperty("name")}}.forEach {p->draft.objects.add(mutableStateMapOf<String,String>().apply {putAll(p.entriesMap())})}
+                                    result.altitudeMeters?.let {draft.values["position.altitude_meters"]=it.toString()}
+                                }
+                                selected=draft.devices.lastOrNull()?.id
+                                failure="Imported ${result.ports.size} ports and ${result.objects.size} objects into the draft. Review device paths and routing, then Apply."+
+                                    if(result.skipped.isEmpty()) "" else " Skipped entries need manual setup: "+result.skipped.joinToString()
+                            } catch(e:Exception){failure=e.message?:"Unable to import radio ports"}
+                        }
+                    }) {HelpText("Import XML…")}
                     HelpButton(UiHelp.action("+ Add port"),onClick={wizard=true},enabled=draft.devices.size<32) {HelpText("+ Add port")}
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -320,7 +338,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
     if(transport=="tcp" && values["protocol"] in PortPreferences.kissProtocols)
         AdvertisedTncPicker("Find advertised KISS TNCs","No KISS TNC advertisements found",
             {discoverNetworkTncs().map {it.name to it.endpoint}}) {set("endpoint",it)}
-    if(values["protocol"]=="CWOP")HelpField(UiHelp.field("CWOP station identifier"),values["service_call"].orEmpty(),{set("service_call",it.uppercase())},label={HelpText("CWOP station identifier")},modifier=Modifier.fillMaxWidth(),singleLine=true,fill=true)
+    if(values["protocol"] in listOf("CWOP","APRS-IS feed"))HelpField(UiHelp.field("APRS-IS login callsign / CWOP device"),values["service_call"].orEmpty(),{set("service_call",it.uppercase())},label={HelpText("APRS-IS login callsign / CWOP device")},modifier=Modifier.fillMaxWidth(),singleLine=true,fill=true)
     if(values["protocol"] in rawRadioProtocols && values["protocol"]!="TEXT")
         HelpField(UiHelp.field(if(values["protocol"]=="AGW") "AGW radio number (starts at 0)" else "KISS channel (usually 0)"),values["channel"].orEmpty(),{set("channel",it)},label={HelpText(if(values["protocol"]=="AGW") "AGW radio number (starts at 0)" else "KISS channel (usually 0)")},modifier=Modifier.fillMaxWidth(),singleLine=true,fill=true)
 }
@@ -420,7 +438,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
             RouteSwitch("Accept client input","Allow input from verified TCP clients or permitted UDP peers.",port.values["service_input"]=="true") {draft.set(port.id,"service_input",it.toString())}
             RouteSwitch("Client input → Internet","Forward accepted client packets through your APRS-IS connection.",port.values["rf_to_is"]=="true") {draft.set(port.id,"rf_to_is",it.toString())}
             RouteSwitch("Client input → RF","Apply each radio's local-message and additional filter rules.",port.values["is_to_rf"]=="true") {draft.set(port.id,"is_to_rf",it.toString())}
-            if(port.protocol=="CWOP")WorkspaceField(PortPreferences.fields.first {it.key=="service_call"},port.values["service_call"].orEmpty()){draft.set(port.id,"service_call",it)}
+            if(port.protocol in listOf("CWOP","APRS-IS feed"))WorkspaceField(PortPreferences.fields.first {it.key=="service_call"},port.values["service_call"].orEmpty()){draft.set(port.id,"service_call",it)}
         } else if(port.radio) {
             HelpText("Received stations appear on the map automatically.",color=WorkspaceMuted,fontSize=12.sp)
             RouteSwitch("RF → APRS-IS","Upload eligible packets heard by this radio.",port.values["rf_to_is"]=="true") {draft.set(port.id,"rf_to_is",it.toString())}

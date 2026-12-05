@@ -6,12 +6,15 @@ import java.nio.file.Path
 internal class UpdateWorker(val process:Process,val restart:Path) {
     companion object {
         fun start(home:Path,releaseApi:String):UpdateWorker {
-            val launcher=Path.of(requireNotNull(System.getenv("APRSERJ64_LAUNCHER")){"Open the portable executable to install updates."})
-            require(Files.isSameFile(launcher,home.resolve("APRSERJ64.exe"))) { "Use the portable APRSERJ64 launcher to install updates." }
-            // Windows jpackage can put another copy of its engine between the JVM and the portable launcher.
-            val parent=generateSequence(ProcessHandle.current()) { it.parent().orElse(null) }.drop(1).firstOrNull { candidate ->
-                candidate.info().command().orElse(null)?.let { Files.isSameFile(launcher,Path.of(it)) } == true
-            } ?: error("The portable APRSERJ64 launcher is no longer running.")
+            val launcher=Path.of(requireNotNull(System.getenv("APRSERJ64_LAUNCHER")){"Open the portable executable to install updates."}).toAbsolutePath().normalize()
+            require(Files.isRegularFile(launcher)) { "The portable launcher was moved or renamed. Close APRSERJ64 and reopen its EXE before updating." }
+            require(validUpdateTarget(launcher,home)) { "Use the portable launcher in this APRSERJ64 folder to install updates." }
+            val ancestors=generateSequence(ProcessHandle.current()) { it.parent().orElse(null) }.drop(1).toList()
+            val supplied=System.getenv("APRSERJ64_LAUNCHER_PID")?.toLongOrNull()
+            val parent=ancestors.firstOrNull { it.pid()==supplied && it.isAlive }
+                ?: ancestors.firstOrNull { candidate ->
+                    candidate.isAlive && sameUpdateLauncher(candidate.info().command().orElse(null),launcher)
+                } ?: error("The portable APRSERJ64 launcher is no longer running. Reopen the EXE before updating.")
             val stage=Files.createTempDirectory(home.resolve("cache"),"update-")
             val script=stage.resolve("install.ps1")
             checkNotNull(UpdateWorker::class.java.getResourceAsStream("/update-portable.ps1")).use {Files.copy(it,script)}
@@ -23,3 +26,16 @@ internal class UpdateWorker(val process:Process,val restart:Path) {
         }
     }
 }
+
+/** Process command paths may be inaccessible or disappear while walking ancestors. */
+internal fun sameUpdateLauncher(command:String?,launcher:Path):Boolean {
+    if(command.isNullOrBlank()) return false
+    return try { Files.isSameFile(launcher,Path.of(command)) }
+    catch(_:java.io.IOException){false}
+    catch(_:java.nio.file.InvalidPathException){false}
+    catch(_:SecurityException){false}
+}
+
+internal fun validUpdateTarget(launcher:Path,home:Path):Boolean =
+    launcher.fileName.toString().endsWith(".exe",ignoreCase=true) &&
+        sameUpdateLauncher(launcher.parent?.toString(),home)

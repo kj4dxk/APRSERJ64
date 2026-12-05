@@ -34,6 +34,19 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
      }
     }
    }
+   "APRS-IS feed"->{
+    val endpoint=AprsEndpoint.parse(config.text("endpoint"));val socket=network.connect(endpoint)
+    listener=socket;ensureActive();socket.soTimeout=1000
+    val output=socket.getOutputStream()
+    output.write("user ${config.text("service_call")} pass -1 vers APRSERJ ${AppVersion.value}\r\n".toByteArray(Charsets.US_ASCII));output.flush()
+    connected("APRS-IS feed receiving only")
+    val decoder=AprsTnc(AprsTnc.Protocol.TEXT,0);val buffer=ByteArray(1024)
+    while(currentCoroutineContext().isActive) {
+     val count=try {socket.getInputStream().read(buffer)} catch(_:SocketTimeoutException){continue}
+     if(count<0)break
+     decoder.receive(buffer.copyOf(count)).forEach {accept(it)}
+    }
+   }
    "CWOP"->{
     val endpoint=AprsEndpoint.parse(config.text("endpoint"));val socket=network.connect(endpoint);listener=socket;ensureActive();socket.soTimeout=1000
     val out=socket.getOutputStream();out.write("user ${config.text("service_call")} pass -1 vers APRSERJ64 ${AppVersion.value}\r\n".toByteArray(Charsets.US_ASCII));out.flush();cwop=out;connected("CWOP connected")
@@ -89,6 +102,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
  }
  fun send(packet:RadioPacket,recipient:String?=null):Boolean {
   observe(packet)
+  if(config.protocol=="APRS-IS feed")return false
   if(config.protocol=="Dummy")return true
   if(config.protocol=="CWOP") {
    if(AprsObservations.weather(packet.line(),System.currentTimeMillis())==null)return false

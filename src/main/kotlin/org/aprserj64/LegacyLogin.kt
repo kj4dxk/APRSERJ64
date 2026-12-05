@@ -7,7 +7,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 import org.aprsfoundation.core.AprsEndpoint
 
-internal class LegacyLogin(val call:String, val pass:String, val endpoint:String?, val latitude:Double?, val longitude:Double?, val receiveOnly:Boolean)
+internal class LegacyLogin(val call:String, val pass:String, val endpoint:String?, val latitude:Double?, val longitude:Double?, val receiveOnly:Boolean,val altitudeMeters:Double?=null)
 
 internal fun readLegacyLogin(path:Path):LegacyLogin {
     require(Files.size(path) in 1..32L*1024*1024) { "Choose an APRSIS32 XML file under 32 MB." }
@@ -30,5 +30,6 @@ internal fun readLegacyLogin(path:Path):LegacyLogin {
     val endpoint=field("APRSISPort")?.removePrefix("@")?.also { AprsEndpoint.parse(it) }
     val lat=field("Latitude")?.toDoubleOrNull()?.takeIf {it in -90.0..90.0}
     val lon=field("Longitude")?.toDoubleOrNull()?.takeIf {it in -180.0..180.0}
-    return LegacyLogin(call,password,endpoint,lat,lon,receiveOnly)
+    val altitude=field("Altitude")?.toDoubleOrNull()?.takeIf {it.isFinite()}
+    return LegacyLogin(call,password,endpoint,lat,lon,receiveOnly,altitude)
 }

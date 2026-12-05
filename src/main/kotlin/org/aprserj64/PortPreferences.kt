@@ -8,13 +8,13 @@ import org.tomlj.TomlTable
 
 object PortPreferences {
     const val PK88 = "AEA PK-88 (KISS)"
-    val protocols=listOf("Weather","NMEA","Simply(KISS)","KISS",PK88,"AGW","KWD700(KISS)","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","CONVerse","TEXT","FTM350v1.3(RO)","CWOP","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
+    val protocols=listOf("Weather","NMEA","Simply(KISS)","KISS",PK88,"AGW","KWD700(KISS)","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","CONVerse","TEXT","FTM350v1.3(RO)","CWOP","APRS-IS feed","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
     val kissProtocols=setOf("Simply(KISS)","KISS",PK88,"KWD700(KISS)")
     val rawRadioProtocols=kissProtocols+setOf("AGW","TEXT")
     val comTransports=setOf("serial","spp")
     val transports=listOf("serial","spp","ble","tcp")
-    val services=setOf("CWOP","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
-    val readOnly=setOf("Weather","NMEA","KWD700(RO+GPS)","FTM350v1.3(RO)")
+    val services=setOf("CWOP","APRS-IS feed","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
+    val readOnly=setOf("APRS-IS feed","Weather","NMEA","KWD700(RO+GPS)","FTM350v1.3(RO)")
     val nmeaProtocols=setOf("NMEA","TEXT","CONVerse","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","FTM350v1.3(RO)")
     private val b=SettingKind.BOOLEAN; private val i=SettingKind.INTEGER
     val fields=listOf(
@@ -51,7 +51,7 @@ object PortPreferences {
         BeaconField("service_peers","Allowed UDP source IPs (loopback is always allowed)","[]",SettingKind.STRINGS),
         BeaconField("service_heartbeat_seconds","Local server heartbeat (seconds)","20",i),
         BeaconField("service_max_clients","Maximum local server clients","8",i),
-        BeaconField("service_call","CWOP station identifier",""),
+        BeaconField("service_call","APRS-IS login callsign / CWOP device",""),
         BeaconField("agw_user","AGW username (empty: no authentication)",""),
         BeaconField("agw_password","AGW password",""),
         BeaconField("passall","TNC PASSALL is enabled (blocks IGating)","false",b),
@@ -81,6 +81,7 @@ object PortPreferences {
         if(protocol in readOnly) {setProperty("transmit","false");setProperty("is_to_rf","false")}
         if(protocol !in rawRadioProtocols) setProperty("digipeater","false")
         if(protocol=="AGW" || protocol in services) setProperty("transport","tcp")
+        if(protocol=="APRS-IS feed")setProperty("service_input","true")
         if(protocol in services) {
             setProperty("rf_to_is","false");setProperty("is_to_rf","false");setProperty("digipeater","false")
             setProperty("endpoint",if(protocol=="CWOP")"cwop.aprs.net:14580" else "127.0.0.1:14582")
@@ -177,6 +178,7 @@ class PortConfig(val values: Properties) {
         require(text("transport")!="ble" || protocol=="Simply(KISS)") {"Bluetooth LE uses Simply(KISS)"}
         require(number("service_max_clients") in 1..32 && number("service_heartbeat_seconds") in 5..120)
         require(text("agw_user").length<=255 && text("agw_password").length<=255)
+        if(protocol=="APRS-IS feed" && flag("enabled"))require(AprsProtocol.validCallsign(text("service_call"))) {"Enter your station callsign for this receive-only APRS-IS feed"}
         if(protocol=="CWOP" && flag("enabled"))require(text("service_call").matches(Regex("[A-Z0-9]{3,9}")))
         require(list("service_peers").all {it.matches(Regex("[0-9a-fA-F:.]{2,45}"))})
         require(!flag("provides_nmea") || protocol in PortPreferences.nmeaProtocols) {"This protocol cannot carry standalone NMEA sentences"}

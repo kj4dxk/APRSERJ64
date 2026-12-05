@@ -44,7 +44,7 @@ internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,sele
 internal fun stationLabel(s:AprsStation,p:Properties,weather:AprsWeather?):String {
  val nickname=TacticalPreferences.aliases(p)[s.callsign]
  val title=if(nickname.isNullOrBlank()) s.callsign else "$nickname (${s.callsign})"
- if(s.ambiguityDigits>0)return "$title\nApproximate (${s.ambiguityDigits}-digit ambiguity)"
+ if(s.ambiguityDigits>0 && p.getProperty("tactical.label_ambiguity","false").toBoolean())return "$title\nApproximate (${s.ambiguityDigits}-digit ambiguity)"
  val details=AprsSpatial.details(s);val parts=mutableListOf<String>()
  val display=DisplayUnits.from(p)
  if(p.getProperty("tactical.label_speed").toBoolean())details.speedKnots?.let {parts.add(display.speed(it))}
