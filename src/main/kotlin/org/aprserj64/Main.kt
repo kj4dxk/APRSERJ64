@@ -93,14 +93,17 @@ fun main(args: Array<String>) {
     }
     application {
         var startup by remember {mutableStateOf(loadModel())}
-        val model=startup.getOrNull()
+        // Window content can recompose after Retry updates the state but before its
+        // parent does. Keep the model and error from the same immutable result.
+        val outcome=startup
+        val model=outcome.getOrNull()
         val qaMetrics=remember(model) {model?.let {startQaMetrics(it)}}
         val bounds=remember {windowBounds(1480,900)}
         Window(icon=AppIcon.window,onCloseRequest={ qaMetrics?.cancel(); model?.close(); exitApplication() }, title="APRSERJ64",
             state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
             if(model==null) {
                 MaterialTheme {Surface(Modifier.fillMaxSize()) {
-                    StartupRecovery(home,requireNotNull(startup.exceptionOrNull()),onRetry={startup=loadModel()},onClose={exitApplication()})
+                    StartupRecovery(home,requireNotNull(outcome.exceptionOrNull()),onRetry={startup=loadModel()},onClose={exitApplication()})
                 }}
             } else MaterialTheme(colors=applicationColors(model)) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
