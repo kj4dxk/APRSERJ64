@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 
 internal data class NavigationSection(val id:String,val title:String,val group:String,val keywords:String="")
 internal val settingsSections=listOf(
+ NavigationSection("Updates","Updates","Everyday","update updates updater updating upgrade release version install download GitHub help about"),
  NavigationSection("Position","My position","Everyday","GPS location coordinates"),NavigationSection("Beacon","Beaconing","Everyday","transmit symbol timing speed"),
  NavigationSection("Map","Map appearance","Everyday","tiles provider overlay"),NavigationSection("Display","Station display","Everyday","list filters trails light dark color theme follow operating system"),NavigationSection("Messaging","Messages","Everyday","chats acknowledgment"),
  NavigationSection("Operating","Receive area & filters","Everyday","radius range APRS-IS"),NavigationSection("Offline","Offline maps","Everyday","download cache"),
@@ -55,6 +56,7 @@ internal val navigationActions=listOf(
  NavigationSection("action:connection","My callsign & passcode","Connection","my call callsign call sign ssid password pass code login account change edit server connect"),
  NavigationSection("action:ports","Radio & GPS ports","Menu","serial TNC KISS wiring"),
  NavigationSection("action:packets","Packet monitor","Menu","diagnostics raw traffic server responses"),
+ NavigationSection("action:update","Check for updates","Menu","update updates updater updating upgrade release version install download GitHub help about"),
  NavigationSection("action:about","About & license","Menu","version credits attribution manual help"),
  NavigationSection("action:alltools","All tools","Menu","station details"),
  NavigationSection("action:practice","Practice with local demo","Menu","sample simulated offline"),

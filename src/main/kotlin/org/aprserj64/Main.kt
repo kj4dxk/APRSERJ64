@@ -109,7 +109,12 @@ fun main(args: Array<String>) {
         }
     }
     var checking by remember {mutableStateOf(false)}
-    var updateStatus by remember {mutableStateOf("")}
+    var updateStatus by remember {mutableStateOf(runCatching {
+        val result=model.directory.resolve("logs/update-result.txt")
+        if(java.nio.file.Files.isRegularFile(result)) java.nio.file.Files.readString(result).take(4000).also {java.nio.file.Files.delete(result)} else ""
+    }.getOrDefault(""))}
+    var updateVersion by remember {mutableStateOf<String?>(null)}
+    var updateWorker by remember {mutableStateOf<UpdateWorker?>(null)}
     val scope = rememberCoroutineScope()
     val account by model.account.collectAsState()
     val connection by model.state.collectAsState()
@@ -177,6 +182,33 @@ fun main(args: Array<String>) {
     var packetMonitor by remember {mutableStateOf(false)}
     val packetStreams=remember {mutableStateListOf<PacketStream>()}
     var portWorkspace by remember {mutableStateOf(false)}
+    fun checkUpdates() {
+        if(checking)return
+        checking=true;updateStatus="Checking GitHub for a newer release…"
+        scope.launch {
+            var worker:UpdateWorker?=null
+            try {
+                worker=UpdateWorker.start(model.directory,model.settings.getProperty("services.release_api_url"))
+                updateWorker=worker
+                while(worker.process.isAlive) {
+                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified update…";closeForUpdate();break}
+                    updateVersion=worker.confirmation()
+                    worker.read("status")?.takeIf {it.isNotBlank()}?.let {updateStatus=it}
+                    delay(250)
+                }
+                worker.read("notice")?.let {updateStatus=it} ?: run {
+                    if(!worker.process.isAlive) updateStatus=if(worker.process.exitValue()==0) "Update cancelled." else "Updater stopped. See logs/update-worker.log."
+                }
+            } catch(e:Exception){updateStatus=e.message ?: "Unable to start updater."}
+            finally {checking=false;updateVersion=null;updateWorker=null;worker?.clean()}
+        }
+    }
+    val updateContent:@Composable ()->Unit = {
+        UpdateRibbon(updateStatus,checking,available=updateVersion,
+            onInstall={runCatching {updateWorker?.approve()}.onFailure {updateStatus=it.message ?: "Unable to confirm update."};updateVersion=null},
+            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling update…"},
+            onDismiss={updateStatus=""})
+    }
     fun navigate(destination:String) {
         appMenu=false
         when {
@@ -185,6 +217,7 @@ fun main(args: Array<String>) {
             destination=="action:connection"->settings=true
             destination=="action:ports"->portWorkspace=true
             destination=="action:packets"->packetMonitor=true
+            destination=="action:update"->checkUpdates()
             destination=="action:about"->about=true
             destination=="action:alltools"->openTool("Station")
             destination=="action:practice"->model.localDemo()
@@ -331,27 +364,14 @@ fun main(args: Array<String>) {
                         CommandGroup("APRSERJ64"){Command("Version "+AppVersion.value){about=true};Command("License"){about=true}}
                         CommandGroup("Updates"){
                             Command("GitHub"){Desktop.getDesktop().browse(URI(model.settings.getProperty("services.source_url")))}
-                            Command(if(checking) updateStatus else "Update APRSERJ64",!checking){
-                                checking=true;updateStatus="Checking GitHub"
-                                scope.launch {
-                                    try {
-                                        val worker=UpdateWorker.start(model.directory,model.settings.getProperty("services.release_api_url"))
-                                        while(worker.process.isAlive){
-                                            if(java.nio.file.Files.exists(worker.restart)){closeForUpdate();break}
-                                            val status=worker.restart.resolveSibling("status")
-                                            if(java.nio.file.Files.isRegularFile(status))runCatching {java.nio.file.Files.readString(status).trim()}.getOrNull()?.takeIf {it.isNotBlank()}?.let {updateStatus=it}
-                                            delay(250)
-                                        }
-                                    } catch(e:Exception){model.error.value=e.message ?: "Unable to start updater."}
-                                    finally {checking=false}
-                                }
-                            }
+                            Command("Check for updates",!checking){checkUpdates()}
                         }
                         CommandGroup("Documentation"){Command("User manual",icon=AppIcons.Menu){Desktop.getDesktop().browse(URI(model.settings.getProperty("services.manual_url")))}}
                     }
                 }
             }
         }
+        updateContent()
         if(error.isNotBlank()) HelpText(error,Modifier.fillMaxWidth().background(MaterialTheme.colors.error.copy(alpha=0.18f)).padding(10.dp))
         if(setupIssue!=null) Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
             HelpText(setupIssue!!,Modifier.weight(1f),fontSize=12.sp)
@@ -426,7 +446,7 @@ fun main(args: Array<String>) {
     if(offlineChooser) OfflineAreaChooser(model,remember {mainMapCamera.value},openSettings={offlineChooser=false;openTool("Offline")},openLimits={navigate("settings:Offline")}) {offlineChooser=false}
     if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}) {tools=false}
     if(settings) ConnectionDialog(model) {settings=false}
-    if(preferences) PreferencesDialog(model,preferencesPage,preferencesRequest,onNavigate=::navigate) {preferences=false}
+    if(preferences) PreferencesDialog(model,preferencesPage,preferencesRequest,onNavigate=::navigate,updateContent=updateContent,onCheckUpdates=::checkUpdates,isUpdating=checking) {preferences=false}
     if(packetMonitor) PacketMonitorWindow(model,openStream={if(it !in packetStreams) packetStreams.add(it)}) {packetMonitor=false}
     packetStreams.toList().forEachIndexed {index,stream->key(stream) {
         PacketMonitorWindow(model,stream,offset=(index%8+1)*24) {packetStreams.remove(stream)}
@@ -434,6 +454,8 @@ fun main(args: Array<String>) {
     if(portWorkspace) PortWorkspaceWindow(model) {portWorkspace=false}
     if(about) AlertDialog(onDismissRequest={about=false},title={HelpText("APRSERJ64 ${AppVersion.value}")},text={
         Column(Modifier.heightIn(max=500.dp).verticalScroll(rememberScrollState())) {
+         updateContent()
+         HelpButton("Check GitHub for an application update",enabled=!checking,onClick=::checkUpdates){HelpText("Check for updates")}
          HelpText("Version "+AppVersion.value+"\nPortable folder: "+model.directory+"\nSettings: "+model.directory.resolve("settings.toml"))
          HelpText("Copyright 2026 APRSERJ64 contributors.\nAGPL-3.0. No warranty.\n\nInspired by Lynn Deffenbaugh KJ4ERJ's APRSISCE/32. APRS by Bob Bruninga WB4APR. Map data Â© OpenStreetMap contributors.\n\nContains GPLv3 shared components. Third-party license notices are included in the app folder.")
          listOf("APRSERJ64 manual" to "manual_url", "APRSIS32 manual" to "legacy_manual_url", "Original APRSISCE/32 wiki" to "legacy_wiki_url", "Attributions and licenses" to "credits_url", "APRS Foundation" to "foundation_url", "APRS Foundation GitHub" to "foundation_github_url", "Foundation APRSISCE/32 source" to "foundation_legacy_url", "APRSIS32 GitHub" to "legacy_source_url", "Passcode instructions" to "passcode_help_url").forEach {(label,key)->

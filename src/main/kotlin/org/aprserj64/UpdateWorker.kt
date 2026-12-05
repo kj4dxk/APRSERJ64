@@ -4,6 +4,17 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 internal class UpdateWorker(val process:Process,val restart:Path) {
+    private val stage get()=restart.parent
+    fun confirmation():String?=if(Files.exists(stage.resolve("decision"))) null else read("confirm")?.takeIf {it.matches(Regex("\\d{4}\\.\\d{2}\\.\\d{2}\\.\\d{4}"))}
+    fun approve() {Files.writeString(stage.resolve("decision"),"yes")}
+    fun cancel() {Files.writeString(stage.resolve("cancel"),"cancel");Files.writeString(stage.resolve("decision"),"no")}
+    fun read(name:String):String?=runCatching {Files.readString(stage.resolve(name)).trim().take(4000)}.getOrNull()
+    fun clean() {
+        if(process.isAlive || Files.exists(stage.resolve("previous.exe")))return
+        for(name in listOf("confirm","decision","cancel","notice","status","restart","ready","install.ps1","install-verified-update.ps1"))
+            runCatching {Files.deleteIfExists(stage.resolve(name))}
+        runCatching {Files.deleteIfExists(stage)}
+    }
     companion object {
         fun start(home:Path,releaseApi:String):UpdateWorker {
             val launcher=Path.of(requireNotNull(System.getenv("APRSERJ64_LAUNCHER")){"Open the portable executable to install updates."}).toAbsolutePath().normalize()

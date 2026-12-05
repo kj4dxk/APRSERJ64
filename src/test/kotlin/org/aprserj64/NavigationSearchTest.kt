@@ -15,6 +15,9 @@ class NavigationSearchTest {
   assertTrue(navigationResults("packet").any {it.id=="action:packets"})
   assertTrue(navigationResults("baud").any {it.id=="settings:Position"})
   assertTrue(navigationResults("telemetry").map {it.id}.containsAll(listOf("settings:Telemetry","tools:Telemetry")))
+  for(query in listOf("update","upgrade","check for updates"))
+   assertTrue(navigationResults(query).any {it.id=="action:update"},query)
+  assertTrue(navigationResults("update").any {it.id=="settings:Updates"})
   assertTrue(navigationResults("unmatchableword").isEmpty())
  }
 }

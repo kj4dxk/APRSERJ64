@@ -13,21 +13,22 @@ function Install-VerifiedUpdate([string]$Target,[string]$Stage,[string]$Version,
         $deadline=(Get-Date).AddMinutes(2)
         do {
             if((Test-Path -LiteralPath $marker) -and ([IO.File]::ReadAllText($marker) -ceq $Version)){
-                Add-Content -LiteralPath $Log -Value "$(Get-Date -Format o) Confirmed startup of $Version"
+                Add-Content -LiteralPath $Log -Value "$([DateTime]::Now.ToString("o")) Confirmed startup of $Version"
                 Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
                 return
             }
             if($new.HasExited){break}
-            Start-Sleep -Milliseconds 250
+            [Threading.Thread]::Sleep(250)
         } while((Get-Date) -lt $deadline)
         if(!$new.HasExited){
-            Notice 'Close the new APRSERJ64 window so the previous version can be restored.'
-            $new.WaitForExit()
+            & (Join-Path $env:WINDIR 'System32/taskkill.exe') /PID $new.Id /T /F | Out-Null
+            if (!$new.WaitForExit(10000)) { throw 'Unable to stop the unconfirmed update for rollback' }
         }
         throw 'New version did not confirm startup'
     } catch {
         if($installed){[IO.File]::Replace($backup,$Target,(Join-Path $Stage 'failed.exe'))}
         $env:APRSERJ64_UPDATE_READY=$previousMarker
+        [IO.File]::WriteAllText((Join-Path (Split-Path $Log) 'update-result.txt'),'The update did not confirm startup. The previous version was restored. '+$_.Exception.Message)
         Start-Process -FilePath $Target
         throw
     } finally {

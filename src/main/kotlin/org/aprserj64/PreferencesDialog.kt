@@ -14,7 +14,7 @@ import androidx.compose.ui.window.rememberDialogState
 import java.util.Properties
 import kotlinx.serialization.json.*
 
-@Composable fun PreferencesDialog(model: AppModel, initialSection:String="Position", requestId:Int=0,onNavigate:(String)->Unit={}, dismiss: ()->Unit) {
+@Composable fun PreferencesDialog(model: AppModel, initialSection:String="Position", requestId:Int=0,onNavigate:(String)->Unit={}, updateContent:@Composable ()->Unit={},onCheckUpdates:()->Unit={},isUpdating:Boolean=false, dismiss: ()->Unit) {
     val values=remember {mutableStateMapOf<String,String>().apply {model.settings.stringPropertyNames().forEach {put(it,model.settings.getProperty(it))}}}
     val objects=remember {mutableStateListOf<MutableMap<String,String>>().apply {
         model.entities.forEach {props -> add(mutableStateMapOf<String,String>().apply {props.stringPropertyNames().forEach {put(it,props.getProperty(it))}})}
@@ -32,6 +32,7 @@ import kotlinx.serialization.json.*
         LaunchedEffect(initialSection,requestId) {window.toFront();window.requestFocus()}
         MaterialTheme(colors=MaterialTheme.colors) {Surface {Column(Modifier.fillMaxSize().padding(18.dp)) {
             HelpText("Settings",style=MaterialTheme.typography.h5)
+            updateContent()
             Spacer(Modifier.height(12.dp))
             Row(Modifier.weight(1f)) {
                 SectionNavigator(settingsSections,selected,Modifier.width(245.dp).fillMaxHeight(),model.settings.getProperty("callsign",""),onNavigate={if(it.startsWith("settings:")) selected=it.substringAfter(':') else onNavigate(it)}) {selected=it}
@@ -40,7 +41,11 @@ import kotlinx.serialization.json.*
                     HelpText(settingsSections.first {it.id==selected}.title,style=MaterialTheme.typography.h6)
             if(failure.isNotEmpty()) HelpText(failure,color=MaterialTheme.colors.error)
             key(selected,entity) {ScrollableForm(Modifier.weight(1f).fillMaxWidth()) {
-                if(selected=="Objects") {
+                if(selected=="Updates") {
+                    HelpText("Installed version: "+AppVersion.value)
+                    HelpText("Check GitHub for the latest release. Update progress and choices appear in the information ribbon above. Your saved settings and data are retained.")
+                    HelpButton("Check GitHub for an application update",enabled=!isUpdating,onClick=onCheckUpdates){HelpText("Check for updates")}
+                } else if(selected=="Objects") {
                     Row {
                         HelpButton(UiHelp.action("New"),onClick={objects.add(mutableStateMapOf<String,String>().apply {BeaconPreferences.entityFields.forEach {put(it.key,it.default)}});entity=objects.lastIndex},enabled=objects.size<32) {HelpText("New")}
                         Spacer(Modifier.width(12.dp))
