@@ -47,7 +47,15 @@ try {
         $output = [IO.File]::Create($download)
         $buffer = New-Object byte[] 131072
         $bytes = 0L; $last = [DateTime]::MinValue
-        while (($read = $stream.ReadAsync($buffer,0,$buffer.Length).GetAwaiter().GetResult()) -gt 0) {
+        while ($true) {
+            $pending = $stream.ReadAsync($buffer,0,$buffer.Length)
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            while (!$pending.Wait(500)) {
+                if ($old.HasExited) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed during download'; return }
+                if ([DateTime]::UtcNow -ge $deadline) { throw 'Download stalled for 30 seconds. Check your connection and try Update again.' }
+            }
+            $read = $pending.GetAwaiter().GetResult()
+            if ($read -eq 0) { break }
             if ($old.HasExited) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed during download'; return }
             $output.Write($buffer,0,$read); $bytes += $read
             if (([DateTime]::UtcNow-$last).TotalSeconds -ge 1) {
