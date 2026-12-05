@@ -6,6 +6,11 @@ import kotlin.test.*
 import org.tomlj.Toml
 
 class SettingsInterchangeTest {
+    private fun contents(value: Any): Any = when(value) {
+        is org.tomlj.TomlTable -> value.keySet().associateWith { contents(checkNotNull(value.get(listOf(it)))) }
+        is org.tomlj.TomlArray -> (0 until value.size()).map {contents(value.get(it))}
+        else -> value
+    }
     @Test fun siblingFeedAndHelpLinksFollowTheApplication() {
         val own=ServicePreferences.defaultText("services.source_url").substringAfterLast('/')
         val other=if(own=="APRSERJ64") "APRSERJX" else "APRSERJ64"
@@ -66,7 +71,7 @@ class SettingsInterchangeTest {
         }
         val after=Toml.parse(root.resolve("settings.toml"))
         assertFalse(after.hasErrors())
-        assertEquals(before.getTable("extensions")!!.toMap(),after.getTable("extensions")!!.toMap())
+        assertEquals(contents(before.getTable("extensions")!!),contents(after.getTable("extensions")!!))
         assertEquals(true,after.getBoolean("display.future_flag"))
         assertEquals(1700000000000L,after.getLong("display.cleared_before_millis"))
         assertEquals("dark",after.getString("display.theme"))
