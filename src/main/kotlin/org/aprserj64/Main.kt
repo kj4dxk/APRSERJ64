@@ -103,7 +103,7 @@ fun main(args: Array<String>) {
             state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
             if(model==null) {
                 MaterialTheme {Surface(Modifier.fillMaxSize()) {
-                    StartupRecovery(home,requireNotNull(outcome.exceptionOrNull()),onRetry={startup=loadModel()},onClose={exitApplication()})
+                    StartupRecovery(home,requireNotNull(outcome.exceptionOrNull()),onRetry={if(startup.isFailure)startup=loadModel()},onClose={exitApplication()})
                 }}
             } else MaterialTheme(colors=applicationColors(model)) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
