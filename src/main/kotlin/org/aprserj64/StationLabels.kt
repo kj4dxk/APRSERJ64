@@ -7,6 +7,28 @@ import kotlin.math.*
 
 internal data class MapLabel(val station:AprsStation,val dx:Double,val dy:Double)
 
+internal fun mapScreenPoint(latitude:Double,longitude:Double,centerLat:Double,centerLon:Double,
+ zoom:Double,width:Double,height:Double):Pair<Double,Double> {
+ val world=512.0*2.0.pow(zoom)
+ fun mercator(lat:Double)=asinh(tan(Math.toRadians(lat.coerceIn(-85.05113,85.05113))))
+ return width/2+(((longitude-centerLon+540)%360)-180)*world/360 to
+  height/2+(mercator(centerLat)-mercator(latitude))*world/(2*PI)
+}
+
+/** Hit the actual label rectangles before testing the 18-pixel symbol radius. */
+internal fun hitMapStation(stations:List<AprsStation>,labels:List<MapLabel>,x:Double,y:Double,
+ centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,
+ measure:(AprsStation)->Pair<Int,Int>):AprsStation? {
+ if(width<=0 || height<=0 || x !in 0.0..width || y !in 0.0..height) return null
+ fun point(s:AprsStation)=mapScreenPoint(s.latitude,s.longitude,centerLat,centerLon,zoom,width,height)
+ for(label in labels) {
+  val (px,py)=point(label.station);val (w,h)=measure(label.station)
+  if(abs(x-px-label.dx)<=w/2.0+1 && abs(y-py-label.dy)<=h/2.0+1) return label.station
+ }
+ return stations.map {s->val (px,py)=point(s);s to hypot(x-px,y-py)}
+  .minByOrNull {it.second}?.takeIf {it.second<=18}?.first
+}
+
 /** North-up Mercator layout, in the same logical pixels as the MapLibre camera. */
 internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,selected:String?,
  centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,limit:Int,

@@ -77,8 +77,11 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
                 val y=(rasterY(c.center.latitude)-delta.y/density/w).coerceIn(0.0,1.0)
                 state.setCameraPosition(c.copy(center=Position(lon,Math.toDegrees(atan(sinh(PI*(1-2*y)))))))
             }
-        }.pointerInput(visible,density){detectTapGestures {tap->
-            visible.minByOrNull {(_,p)->(p*density-tap).getDistance()}?.takeIf {(_,p)->(p*density-tap).getDistance()<18*density}?.let {select(it.first.callsign)}
+        }.pointerInput(visible,labels,density){detectTapGestures {tap->
+            hitMapStation(stations,labels,tap.x/density.toDouble(),tap.y/density.toDouble(),
+                center.latitude,center.longitude,camera.zoom,width,height) {
+                StationSymbols.label(labelText(it)).let {image->image.width to image.height}
+            }?.let {select(it.callsign)}
         }}.pointerInput(state,maxZoom){
             awaitPointerEventScope {
                 while(true){

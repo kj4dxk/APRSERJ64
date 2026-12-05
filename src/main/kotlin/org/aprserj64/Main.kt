@@ -662,7 +662,15 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         confirmButton={HelpTextButton(UiHelp.action("Close"),onClick={chosenAlert=null}) {HelpText("Close")}})}
     LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
     LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
-    Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state,software,simpleMap,points) {
+    fun stationAt(location:Position):AprsStation? {
+        val camera=state.cameraPosition
+        val width=dimensions.width/density.toDouble();val height=dimensions.height/density.toDouble()
+        val (x,y)=mapScreenPoint(location.latitude,location.longitude,camera.center.latitude,camera.center.longitude,camera.zoom,width,height)
+        return hitMapStation(points,labels,x,y,camera.center.latitude,camera.center.longitude,camera.zoom,width,height) {
+            StationSymbols.label(stationLabel(it,viewSettings,weather[it.callsign])).let {image->image.width to image.height}
+        }
+    }
+    Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state,software,simpleMap,points,labels) {
         awaitPointerEventScope {
             while(true){
                 val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -670,13 +678,10 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     val point=event.changes.first().position
                     val anchor=DpOffset(point.x.toDp(),point.y.toDp())
                     scope.launch {
-                        val call=if(software || simpleMap) {
-                            val camera=state.cameraPosition
-                            val location=offsetPosition(camera.center,camera.zoom,(point.x-dimensions.width/2.0)/density,(point.y-dimensions.height/2.0)/density)
-                            val radius=111195.0*360.0*18/(512*Math.pow(2.0,camera.zoom))*kotlin.math.cos(Math.toRadians(location.latitude))
-                            points.minByOrNull {AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))}
-                                ?.takeIf {AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))<=radius}?.callsign
-                        } else state.queryRenderedFeatures(anchor,layerIds=setOf("aprs-stations")).firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content
+                        val camera=state.cameraPosition
+                        val location=offsetPosition(camera.center,camera.zoom,(point.x-dimensions.width/2.0)/density,(point.y-dimensions.height/2.0)/density)
+                        val call=stationAt(location)?.callsign ?: if(!software && !simpleMap)
+                            state.queryRenderedFeatures(anchor,layerIds=setOf("aprs-stations")).firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content else null
                         call?.let {menuTarget=it to anchor}
                     }
                 }
@@ -687,11 +692,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             points,labels,viewSettings.getProperty("display.symbols").toBoolean(),{stationLabel(it,viewSettings,weather[it.callsign])},::selectPoint)
         else if(software) SoftwareMapImage(state,style,listOf(data,labels,geometry,trail,requestedRaster,localMap,preferencesRevision),
             viewSettings.getProperty("map.minimum_zoom").toDouble(),viewSettings.getProperty("map.maximum_zoom").toDouble(),
-            tapped={location->
-                val radius=111195.0*360.0*14/(512*Math.pow(2.0,state.cameraPosition.zoom))*kotlin.math.cos(Math.toRadians(location.latitude))
-                points.map {it to AdaptiveBeaconPolicy.distance(AprsFix(location.latitude,location.longitude,0),AprsFix(it.latitude,it.longitude,0))}
-                    .minByOrNull {it.second}?.takeIf {it.second<=radius}?.let {selectPoint(it.first.callsign)}
-            },layers=layers)
+            tapped={location -> stationAt(location)?.let {selectPoint(it.callsign)} },layers=layers)
         else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {
@@ -1028,5 +1029,5 @@ private val stationSort=listOf("callsign" to "Callsign","recent" to "Most recent
 }
 
 @Composable private fun Command(label:String,enabled:Boolean=true,icon:androidx.compose.ui.graphics.vector.ImageVector?=null,action:()->Unit) {
-    HelpTextButton(label,onClick=action,enabled=enabled){Column(horizontalAlignment=Alignment.CenterHorizontally){if(icon!=null) Icon(icon,null,Modifier.size(19.dp));HelpText(label)}}
+    HelpTextButton(label,onClick=action,enabled=enabled){Row(verticalAlignment=Alignment.CenterVertically){if(icon!=null) {Icon(icon,null,Modifier.size(16.dp));Spacer(Modifier.width(6.dp))};HelpText(label)}}
 }

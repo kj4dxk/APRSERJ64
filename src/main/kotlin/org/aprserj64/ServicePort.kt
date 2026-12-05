@@ -44,6 +44,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
     val decoder=AprsTnc(AprsTnc.Protocol.TNC2,0);val buffer=ByteArray(1024)
     while(currentCoroutineContext().isActive) {
      val count=try {socket.getInputStream().read(buffer)} catch(_:SocketTimeoutException){continue}
+      catch(error:SocketException){if(socket.isClosed || !currentCoroutineContext().isActive)break else throw error}
      if(count<0)break
      decoder.receive(buffer.copyOf(count)).forEach {accept(it)}
     }
