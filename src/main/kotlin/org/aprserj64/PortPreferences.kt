@@ -51,6 +51,7 @@ object PortPreferences {
         BeaconField("service_peers","Allowed UDP source IPs (loopback is always allowed)","[]",SettingKind.STRINGS),
         BeaconField("service_heartbeat_seconds","Local server heartbeat (seconds)","20",i),
         BeaconField("service_max_clients","Maximum local server clients","8",i),
+        BeaconField("service_filter","APRS-IS feed receive filter",""),
         BeaconField("service_call","APRS-IS login callsign / CWOP device",""),
         BeaconField("agw_user","AGW username (empty: no authentication)",""),
         BeaconField("agw_password","AGW password",""),
@@ -178,6 +179,7 @@ class PortConfig(val values: Properties) {
         require(text("transport")!="ble" || protocol=="Simply(KISS)") {"Bluetooth LE uses Simply(KISS)"}
         require(number("service_max_clients") in 1..32 && number("service_heartbeat_seconds") in 5..120)
         require(text("agw_user").length<=255 && text("agw_password").length<=255)
+        if(protocol=="APRS-IS feed")require(text("service_filter").length<=256 && text("service_filter").all {it.code in 32..126}) {"Feed filter must be a single ASCII line under 257 characters"}
         if(protocol=="APRS-IS feed" && flag("enabled"))require(AprsProtocol.validCallsign(text("service_call"))) {"Enter your station callsign for this receive-only APRS-IS feed"}
         if(protocol=="CWOP" && flag("enabled"))require(text("service_call").matches(Regex("[A-Z0-9]{3,9}")))
         require(list("service_peers").all {it.matches(Regex("[0-9a-fA-F:.]{2,45}"))})

@@ -46,7 +46,7 @@ internal fun readLegacyPorts(path:Path):LegacyPorts {
             }
             for((xml,key) in mapOf("BeaconPath" to "beacon_path","MessagePath" to "message_path"))
                 field(xml)?.takeIf {it.isNotBlank()}?.let {p.setProperty(key,it)}
-            require(fields("DigiXform").isEmpty()){ "digipeater transforms need manual migration" }
+            require(fields("DigiXform").none {it.isNotBlank()}){ "digipeater transforms need manual migration" }
             fun command(value:String):String {
                 val parts=value.split('!',limit=4)
                 val raw=parts[0];val noCr=raw.endsWith('~');val input=if(noCr)raw.dropLast(1)else raw
