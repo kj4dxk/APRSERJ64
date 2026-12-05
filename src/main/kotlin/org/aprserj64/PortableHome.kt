@@ -12,4 +12,3 @@ object PortableHome {
         listOf("data", "cache", "cache/tmp", "logs").forEach { Files.createDirectories(root.resolve(it)) }
     }
 }
-
