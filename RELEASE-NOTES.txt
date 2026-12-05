@@ -1,5 +1,6 @@
-2026.12.05.0725
+2026.12.05.0742
 
+- Windows and Linux desktop settings now share one TOML schema and serializer. Preserve unrecognized fields and named-entry extensions, retain station-clear time, and select the correct official updater/help links after copying settings between platforms. Custom services and literal device/file paths remain intact. See docs/settings-interchange.md.
 - Startup recovery follows the operating-system color theme instead of using a fixed light palette. The main interface continues to respect Follow operating system, Dark and Light choices.
 - Startup settings errors appear inside the main window with Retry and the settings-folder location. Invalid files and saved data are preserved. Encoding errors explain how to save UTF-8; no settings contents or credentials are shown.
 - Find Updates in Settings search, About and the Help ribbon. Progress, errors and install/restart choices stay in the app information ribbon; no updater pop-up dialogs.

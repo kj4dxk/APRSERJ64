@@ -370,6 +370,7 @@ fun main(args: Array<String>) {
                     "Clear" -> CommandGroup("Filters and notices"){
                         var open by remember {mutableStateOf(false)}
                         Box { Command("Choose what to clear…"){open=true};DropdownMenu(open,{open=false}){
+                            HelpMenuItem("Hide currently received stations and objects from the map and station list. New position reports appear as they arrive; history and imported layers are retained.",onClick={open=false;model.updateFeature("display.cleared_before_millis",System.currentTimeMillis().toString());selected=null}){Text("Clear received stations and objects")}
                             HelpMenuItem("Reset the visible station search and category for this window. Saved starting filters, subscriptions, stations and chats are preserved.",onClick={open=false;search="";kind="all"}){Text("Reset station search and category")}
                             HelpMenuItem("Dismiss the activity banner and its in-memory list until another event arrives. Station records and messages are preserved.",onClick={open=false;model.activity.dismiss()}){Text("Dismiss displayed activity notices")}
                         } }

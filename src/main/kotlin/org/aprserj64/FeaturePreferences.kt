@@ -32,6 +32,7 @@ object FeaturePreferences {
   BeaconField("display.follow","Follow selected station","false",SettingKind.BOOLEAN),
   BeaconField("history.enabled","Record position history","true",SettingKind.BOOLEAN),
   BeaconField("history.maximum_points","Total stored track points","100000",SettingKind.INTEGER),
+  BeaconField("display.cleared_before_millis","Hide received positions at or before this time (Unix milliseconds)","0",SettingKind.INTEGER),
   BeaconField("history.track_points","Points per displayed/exported track","1000",SettingKind.INTEGER),
   BeaconField("offline.enabled","Use downloaded base map only","false",SettingKind.BOOLEAN),
   BeaconField("offline.maximum_tiles","Maximum tiles per download","1000",SettingKind.INTEGER),
@@ -71,6 +72,7 @@ object FeaturePreferences {
   TacticalPreferences.validate(p)
   AdditionalPreferences.validate(p)
   fun n(k:String)=p.getProperty(k).toInt()
+  require(p.getProperty("display.cleared_before_millis","0").toLong()>=0)
   require(n("display.maximum_age_minutes") in 1..1440 && n("history.maximum_points") in 1000..1000000 && n("history.track_points") in 2..10000)
   require(n("offline.maximum_tiles")>0 && n("offline.maximum_megabytes")>=16)
   require(n("weather.refresh_seconds") in 60..86400 && p.getProperty("weather.radar_opacity").toDouble() in 0.0..1.0)

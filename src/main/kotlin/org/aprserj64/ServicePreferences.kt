@@ -26,7 +26,20 @@ object ServicePreferences {
             else -> SettingKind.TEXT
         })
     } }
-    fun load(values: Properties, document: TomlTable?) = BeaconPreferences.loadFields(values,document,fields)
+    fun load(values: Properties, document: TomlTable?) {
+        BeaconPreferences.loadFields(values,document,fields)
+        // An official sibling-app feed must follow the executable, not the copied file.
+        val ownRepo=defaultText("services.source_url").substringAfterLast('/')
+        val sibling=if(ownRepo=="APRSERJ64") "APRSERJX" else "APRSERJ64"
+        listOf("release_api_url","source_url","manual_url","credits_url").forEach { name ->
+            val key="services.$name"
+            val value=values.getProperty(key)
+            val foreign=if(name=="release_api_url")
+                value=="https://api.github.com/repos/kj4dxk/$sibling/releases/latest"
+            else value=="https://github.com/kj4dxk/$sibling" || value.startsWith("https://github.com/kj4dxk/$sibling/")
+            if(foreign) values.setProperty(key,defaultText(key))
+        }
+    }
     fun writeMap(values: Properties)=BeaconPreferences.write(values,fields.filter {it.key.startsWith("map.")},false)
     fun writeServices(values: Properties)="\n[services]\n"+BeaconPreferences.write(values,fields.filter {it.key.startsWith("services.")},false)
     fun validate(values: Properties) {

@@ -94,8 +94,9 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         while(currentCoroutineContext().isActive){emit(System.currentTimeMillis());delay(1000)}
     }.stateIn(scope,SharingStarted.Eagerly,archive.startedAt)
     internal fun stationsForAge(minutes:Long):Flow<List<AprsStation>> =
-        combine(positionCandidates,stationClock){positions,now->
-            positions.filter {stationVisibleAt(it.heardAtMillis,archive.startedAt,now,minutes)}
+        combine(positionCandidates,stationClock,settingsRevision){positions,now,_->
+            val cleared=settings.getProperty("display.cleared_before_millis","0").toLong()
+            positions.filter {it.heardAtMillis>cleared && stationVisibleAt(it.heardAtMillis,archive.startedAt,now,minutes)}
         }.distinctUntilChanged()
     val tactical=TacticalHistory(directory,scope) {settings.getProperty(it)}
     private val queries=QueryResponder(this,scope) {radio}

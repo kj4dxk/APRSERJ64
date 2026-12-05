@@ -10,15 +10,6 @@ import kotlinx.serialization.json.*
 import org.aprsfoundation.core.AprsEndpoint
 import org.tomlj.Toml
 
-/** Everything belongs to the EXE's folder, even when a shortcut has another working directory. */
-object PortableHome {
-    fun resolve(): Path = Path.of(System.getenv("APRSERJ64_HOME")
-        ?: System.getProperty("aprserj64.home") ?: System.getProperty("user.dir")).toAbsolutePath().normalize()
-    fun prepare(root: Path) {
-        listOf("data", "cache", "cache/tmp", "logs").forEach { Files.createDirectories(root.resolve(it)) }
-    }
-}
-
 class SettingsStore(private val root: Path) {
     private val path = root.resolve("settings.toml")
     private val document = if(Files.exists(path)) Toml.parse(path).also {
@@ -110,7 +101,7 @@ class SettingsStore(private val root: Path) {
         // JSON's basic string escapes used here are also valid TOML basic-string escapes.
         fun quoted(value: String) = JsonPrimitive(value).toString()
         val contents = """
-            # APRSERJ64 portable settings
+            # APRSERJ desktop portable settings
             [aprs]
             callsign = ${quoted(values.getProperty("callsign"))}
             passcode = ${quoted(values.getProperty("passcode"))}
@@ -137,7 +128,7 @@ class SettingsStore(private val root: Path) {
             }
         val temp = Files.createTempFile(root, ".settings-", ".tmp")
         try {
-            Files.writeString(temp, completeContents)
+            Files.writeString(temp, SettingsInterchange.preserve(document, completeContents))
             try { Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING) }
             catch (_: AtomicMoveNotSupportedException) { Files.move(temp, path, REPLACE_EXISTING) }
         } finally { Files.deleteIfExists(temp) }
