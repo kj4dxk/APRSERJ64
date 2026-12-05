@@ -1,4 +1,4 @@
-2026.12.04.2355
+2026.12.05.0005
 
 - Windows updater: support renamed portable EXEs and folders with spaces, identify the launcher reliably, show streamed download progress, and cancel cleanly if the application is closed during download.
 - Linux updater: keep the application open after downloading; offer explicit Restart now or Later choices.

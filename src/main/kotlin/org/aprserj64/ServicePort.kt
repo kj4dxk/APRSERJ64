@@ -41,7 +41,7 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
     val filter=config.text("service_filter").trim().let {if(it.isEmpty()) "" else " filter $it"}
     output.write("user ${config.text("service_call")} pass -1 vers APRSERJ ${AppVersion.value}$filter\r\n".toByteArray(Charsets.US_ASCII));output.flush()
     connected("APRS-IS feed receiving only")
-    val decoder=AprsTnc(AprsTnc.Protocol.TEXT,0);val buffer=ByteArray(1024)
+    val decoder=AprsTnc(AprsTnc.Protocol.TNC2,0);val buffer=ByteArray(1024)
     while(currentCoroutineContext().isActive) {
      val count=try {socket.getInputStream().read(buffer)} catch(_:SocketTimeoutException){continue}
      if(count<0)break

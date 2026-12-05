@@ -39,7 +39,8 @@ Each `[[ports]]` table defines one entry. The default column shows schema values
 | `service_peers` | `[]` | Allowed UDP source IPs (loopback is always allowed) |
 | `service_heartbeat_seconds` | `20` | Local server heartbeat (seconds) |
 | `service_max_clients` | `8` | Maximum local server clients |
-| `service_call` | (empty) | CWOP station identifier |
+| `service_filter` | (empty) | APRS-IS feed receive filter |
+| `service_call` | (empty) | APRS-IS login callsign / CWOP device |
 | `agw_user` | (empty) | AGW username (empty: no authentication) |
 | `agw_password` | (empty) | AGW password |
 | `passall` | `false` | TNC PASSALL is enabled (blocks IGating) |
