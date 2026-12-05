@@ -10,11 +10,11 @@ class TesterFollowupTest {
  @Test fun legacyAltitudeObjectsAndReceiveOnlyFeedImport() {
   val file=Files.createTempFile("legacy-fixture", ".xml")
   try {
-   Files.writeString(file,"""<APRSISCE><CallSign>N0CALL-1</CallSign><Altitude>123.45</Altitude><RFPort Name="Regional feed"><Protocol>CWOP</Protocol><Device>@127.0.0.1:14580</Device><Enabled>1</Enabled><XmitEnabled>0</XmitEnabled></RFPort><Object Name="TEST-EVT"><Latitude>37.94</Latitude><Longitude>23.77</Longitude><Table>/</Table><Symbol>h</Symbol><Comment>Local test event</Comment><Interval>10</Interval><Enabled>0</Enabled><RFEnabled>0</RFEnabled><ISEnabled>1</ISEnabled></Object></APRSISCE>""")
+   Files.writeString(file,"""<APRSISCE><CallSign>N1ABC-1</CallSign><Altitude>123.45</Altitude><RFPort Name="Regional feed"><Protocol>CWOP</Protocol><Device>@127.0.0.1:14580</Device><Enabled>1</Enabled><XmitEnabled>0</XmitEnabled></RFPort><Object Name="TEST-EVT"><Latitude>37.94</Latitude><Longitude>23.77</Longitude><Table>/</Table><Symbol>h</Symbol><Comment>Local test event</Comment><Interval>10</Interval><Enabled>0</Enabled><RFEnabled>0</RFEnabled><ISEnabled>1</ISEnabled></Object></APRSISCE>""")
    val result=readLegacyPorts(file)
    assertTrue(result.skipped.isEmpty());assertEquals(123.45,result.altitudeMeters)
    val port=PortConfig(result.ports.single());assertEquals("APRS-IS feed",port.protocol);assertFalse(port.isRf);assertFalse(port.canTransmit)
-   assertEquals("N0CALL-1",port.text("service_call"))
+   assertEquals("N1ABC-1",port.text("service_call"))
    val obj=result.objects.single();assertEquals("TEST-EVT",obj.getProperty("name"));assertEquals("600",obj.getProperty("interval_seconds"));assertEquals("false",obj.getProperty("enabled"));assertEquals("false",obj.getProperty("radio"))
    assertEquals(123.45,readLegacyLogin(file).altitudeMeters)
   } finally {Files.delete(file)}
