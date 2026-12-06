@@ -165,11 +165,25 @@ fun main(args: Array<String>) {
     }
     val showStations=remember(settingsRevision){model.settings.getProperty("display.stations_visible","true").toBoolean()}
     var focusChat by remember {mutableStateOf(0)}
-    var hotgWindowRequest by remember(account,demo){mutableStateOf(0)}
+    var messageGroup by remember(account,demo){mutableStateOf<MessageGroup?>(null)}
     var hotgStatus by remember(account,demo){mutableStateOf("")}
     val showChat=remember(settingsRevision){model.settings.getProperty("display.chat_visible","true").toBoolean()}
     var listMenu by remember {mutableStateOf(false)}
-    fun openTool(page:String) {toolPage=page;toolRequest++;tools=true}
+    fun showMessages(group:MessageGroup?=null) {
+        messageGroup=group
+        focusChat++
+        if(!showChat) saveFlag("display.chat_visible",true)
+    }
+    fun openTool(page:String) {
+        if(page=="Groups") {
+            showMessages(MessageGroup(model.settings.getProperty("groups.server"),""))
+            tools=false
+        } else {
+            toolPage=page
+            toolRequest++
+            tools=true
+        }
+    }
     val tracking=remember {mutableStateListOf<String>().apply {addAll(names(model.settings.getProperty("display.tracking_calls")))}}
     LaunchedEffect(tracking.toList()) {
         model.trackCalls(tracking.toSet())
@@ -249,7 +263,7 @@ fun main(args: Array<String>) {
         return buildList {
             add(ContextMenuItem(if(following)"Unfollow "+call else "Follow "+call){mapAction(if(following)"unfollow" else "follow")})
             if(call !in tracking && tracking.size<8)add(ContextMenuItem("Open tracking window"){tracking.add(call)})
-            add(ContextMenuItem("Message "+call){selectStation(call);if(!showChat)saveFlag("display.chat_visible",true);focusChat++})
+            add(ContextMenuItem("Message "+call){selectStation(call);showMessages()})
             add(ContextMenuItem("Station details"){selectStation(call);openTool("Station")})
             add(ContextMenuItem("Locate on map"){mapAction("locate")})
             add(ContextMenuItem("Track history"){historyCall=call})
@@ -336,14 +350,15 @@ fun main(args: Array<String>) {
                     }
                     "Messages" -> {
                         CommandGroup("Conversation"){
-                            Command("Read / send",icon=AppIcons.Send){focusChat++;if(!showChat) saveFlag("display.chat_visible",true)}
+                            Command("Conversations",icon=AppIcons.Send){selectStation(null);showMessages()}
+                            Command("Groups"){openTool("Groups")}
                             Command("Send email",icon=AppIcons.Send){openTool("Email")}
                             Command("Join HOTG",enabled=AprsProtocol.validCallsign(account)){
                                 scope.launch {hotgStatus=try {model.joinHotg(account)} catch(_:Exception){"Unable to queue the HOTG join request"}}
-                                hotgWindowRequest++
+                                showMessages(MessageGroup("ANSRVR","HOTG"))
                             }
                         }
-                        CommandGroup("Broadcast"){Command("Groups"){openTool("Groups")};Command("Bulletins"){openTool("Bulletins")}}
+                        CommandGroup("Broadcast"){Command("Bulletins"){openTool("Bulletins")}}
                     }
                     "Screen" -> {
                         CommandGroup("Map"){
@@ -440,24 +455,16 @@ fun main(args: Array<String>) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if(!showChat || !showStations) Row {
                     if(!showStations) Command("Show stations list"){saveFlag("display.stations_visible",true)}
-                    if(!showChat) Command("Show chat bar ("+rows.count {it.unread}+")"){saveFlag("display.chat_visible",true)}
+                    if(!showChat) Command("Show messages ("+rows.count {it.unread}+")"){saveFlag("display.chat_visible",true)}
                 }
                 val mapStations = (localStations + filtered + listOfNotNull(stations.firstOrNull { mainFollow && it.callsign==selected })).distinctBy { it.callsign }
                 if(mainFollow && selected!=null && mapStations.none {it.callsign==selected}) HelpText("Waiting for a position from "+selected)
                 key(mapConfigurationKey(model)) {MapPanel(mapStations,selected,model,beaconCenter,Modifier.weight(1f).fillMaxHeight(),stationMenu=::stationMenu,request=mapRequest,onCamera={mainMapCamera.value=it}) { selectStation(it) }}
             }
-            if(showChat) ChatPanel(account,selected,::selectStation,rows,model,Modifier.width((model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700).dp).fillMaxHeight(),focusChat,::stationMenu,{saveFlag("display.chat_visible",false)})
+            if(showChat) ChatPanel(account,selected,::selectStation,rows,model,Modifier.width((model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700).dp).fillMaxHeight(),focusChat,::stationMenu,{saveFlag("display.chat_visible",false)},messageGroup,{messageGroup=it},hotgStatus)
         }
     }
     tracking.toList().forEach {call->key(call) {TrackingWindow(model,call,::stationMenu) {tracking.remove(call)}}}
-    if(hotgWindowRequest>0) Window(icon=AppIcon.window,title="HOTG · ANSRVR",onCloseRequest={hotgWindowRequest=0},
-        state=rememberWindowState(width=580.dp,height=660.dp)) {
-        LaunchedEffect(hotgWindowRequest){window.toFront();window.requestFocus()}
-        MaterialTheme(colors=applicationColors(model)){Surface {Column(Modifier.fillMaxSize().padding(16.dp)){
-            if(hotgStatus.isNotEmpty()) HelpText(hotgStatus)
-            GroupChatPanel(model,account,rows,"HOTG",::stationMenu,server="ANSRVR",fixedRoom=true){hotgWindowRequest=0}
-        }}}
-    }
     if(offlineChooser) OfflineAreaChooser(model,remember {mainMapCamera.value},openSettings={offlineChooser=false;openTool("Offline")},openLimits={navigate("settings:Offline")}) {offlineChooser=false}
     if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}) {tools=false}
     if(settings) ConnectionDialog(model) {settings=false}
@@ -758,20 +765,32 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     }
 }
 
-@Composable private fun ChatPanel(account: String, peer: String?, select: (String?)->Unit, all: List<ChatRow>,model: AppModel,modifier: Modifier,focusRequest:Int,stationMenu:(String)->List<ContextMenuItem>,hide:()->Unit) {
-    var sms by remember(peer) {mutableStateOf<String?>(null)}
-    var groupChat by remember(peer) {mutableStateOf<String?>(null)}
-    groupChat?.let {group->Column(modifier.padding(12.dp)){GroupChatPanel(model,account,all,group,stationMenu,
-        server=if(peer=="ANSRVR") peer else model.settings.getProperty("groups.server")){groupChat=null}};return}
-    sms?.let {initial->Column(modifier.padding(12.dp)){SmsPanel(account,model,all,initial){sms=null}};return}
+private data class MessageGroup(val server:String,val name:String)
+
+@Composable private fun ChatPanel(
+    account:String, peer:String?, select:(String?)->Unit, all:List<ChatRow>, model:AppModel,
+    modifier:Modifier, focusRequest:Int, stationMenu:(String)->List<ContextMenuItem>, hide:()->Unit,
+    groupChat:MessageGroup?, openGroup:(MessageGroup?)->Unit, hotgStatus:String,
+) {
+    var sms by remember(account,peer,focusRequest) {mutableStateOf<String?>(null)}
     val groupServer=model.settings.getProperty("groups.server")
-    fun openRow(row:ChatRow){
-        val number=smsPeer(row);val group=groupIn(row,groupServer)
-        when {number!=null->sms=number;group!=null->groupChat=group;else->select(row.peer)}
+    fun groupFor(row:ChatRow):MessageGroup? {
+        val server=announcementServer(row,groupServer)
+        return groupIn(row,server)?.let {MessageGroup(server,it)}
     }
-    fun label(row:ChatRow)=smsPeer(row)?.let {"SMS @"+it} ?: groupIn(row,groupServer)?.let {"Group "+it} ?: row.peer
+    fun label(row:ChatRow)=smsPeer(row)?.let {"SMS @$it"}
+        ?: groupFor(row)?.let {"${it.name} · ${it.server}"} ?: row.peer
+    fun openRow(row:ChatRow) {
+        val number=smsPeer(row)
+        val group=groupFor(row)
+        when {
+            number!=null -> sms=number
+            group!=null -> openGroup(group)
+            else -> select(row.peer)
+        }
+    }
     val fieldFocus=remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(focusRequest){if(focusRequest>0) fieldFocus.requestFocus()}
+    LaunchedEffect(focusRequest,groupChat,sms){if(focusRequest>0 && groupChat==null && sms==null) fieldFocus.requestFocus()}
     val scope=rememberCoroutineScope()
     var recipient by remember {mutableStateOf("")}
     val drafts=remember {mutableStateMapOf<Pair<String,String?>,String>()}
@@ -788,36 +807,53 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         scope.launch {try {model.send(peer,submitted);if(drafts[key]==submitted) drafts.remove(key)} catch(_:Exception){model.error.value="Unable to save this message."} finally {sending=false}}
     }
     val focusManager=LocalFocusManager.current
-    val history=all.filter {it.peer==peer}
-    LaunchedEffect(account,peer,history){if(peer!=null)model.database.markDisplayed(account,peer,history.filter {it.unread}.map {it.id})}
+    val history=all.filter {it.peer==peer && groupFor(it)==null}
+    LaunchedEffect(account,peer,history,groupChat,sms){
+        if(peer!=null && groupChat==null && sms==null)
+            model.database.markDisplayed(account,peer,history.filter {it.unread}.map {it.id})
+    }
     val cards=history.groupBy {if(it.multipartId==0L) -it.id else it.multipartId}.values.toList()
     val list=rememberLazyListState()
-    LaunchedEffect(cards.size) {if(cards.isNotEmpty()) list.animateScrollToItem(cards.lastIndex)}
+    LaunchedEffect(peer,cards.lastOrNull()?.first()?.id,groupChat,sms) {
+        if(cards.isNotEmpty() && groupChat==null && sms==null) list.scrollToItem(cards.lastIndex)
+    }
     Column(modifier.background(Panel).padding(16.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            val headingColor=if(peer==null)Accent else history.lastOrNull()?.let {conversationColor(history.any {r->r.unread},it.outgoing)} ?: Muted
-            HelpText(if(peer==null) "MESSAGES" else peer,if(peer==null)Modifier else Modifier.border(1.dp,headingColor).padding(3.dp),fontSize=18.sp,fontWeight=FontWeight.Bold,color=headingColor)
-            Spacer(Modifier.weight(1f)); Command("Hide",action=hide); if(peer!=null) HelpTextButton(UiHelp.action("Chats"),onClick={select(null)}) {HelpText("Chats")}
-        }
-        val unread=all.filter {it.unread && !it.outgoing}.groupBy(::label)
-        if(unread.isNotEmpty()) {
-            HelpText("New messages",fontWeight=FontWeight.Bold)
-            Column(Modifier.heightIn(max=140.dp).verticalScroll(rememberScrollState())){
-                unread.values.sortedByDescending {it.last().time}.forEach {messages->
-                    val last=messages.last()
-                    HelpTextButton("Read this conversation",onClick={openRow(last)}){HelpText(label(last)+" ("+messages.size+") · "+Instant.ofEpochMilli(last.time).atZone(ZoneId.systemDefault()).toLocalTime().withNano(0)+" · "+last.body.take(32),color=conversationColor(true,false),fontWeight=FontWeight.Bold)}
-                }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            HelpText("Messages",fontSize=18.sp,fontWeight=FontWeight.Bold,color=Accent)
+            Spacer(Modifier.weight(1f))
+            if(peer!=null || groupChat!=null || sms!=null) Command("Inbox"+all.count {it.unread}.let {if(it>0) " ($it)" else ""}) {
+                sms=null
+                openGroup(null)
+                select(null)
             }
+            Command("Hide",action=hide)
+        }
+        Divider()
+        if(groupChat!=null) {
+            GroupChatPanel(model,account,all,groupChat.name,stationMenu,server=groupChat.server,
+                hotgStatus=hotgStatus)
+            return@Column
+        }
+        if(sms!=null) {
+            SmsPanel(account,model,all,sms.orEmpty())
+            return@Column
         }
         if(peer==null) {
-            Command("New SMS conversation"){sms=""}
-            Command("Group chat"){groupChat="HOTG"}
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Command("Groups"){openGroup(MessageGroup(groupServer,""))}
+                Command("New SMS"){sms=""}
+            }
             Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 HelpField(UiHelp.field("Callsign-SSID"),recipient,{recipient=it.trim().uppercase()},Modifier.weight(1f).focusRequester(fieldFocus),label={HelpText("Callsign-SSID")},singleLine=true,fill=true)
                 HelpTextButton(UiHelp.action("Chat"),onClick={select(recipient)},enabled=AprsProtocol.validCallsign(recipient)&&recipient!=account&&account.isNotBlank()) {HelpText("Chat")}
             }
-            val threads=all.groupBy(::label).values.sortedByDescending {it.last().time}
-            LazyColumn {items(threads,key={label(it.last())}) {thread ->
+            val threads=all.groupBy(::label).values.sortedWith(
+                compareByDescending<List<ChatRow>> {thread->thread.any {it.unread}}
+                    .thenByDescending {it.last().time}
+            )
+            LazyColumn(Modifier.weight(1f)) {
+                if(threads.isEmpty()) item {HelpText("Enter a callsign to start a conversation.",color=Muted)}
+                items(threads,key={label(it.last())}) {thread ->
                 Column(Modifier.fillMaxWidth().clickable {openRow(thread.last())}.padding(vertical=12.dp)) {
                     val last=thread.last();val n=thread.count {it.unread}
                     HelpText(label(last)+" · "+(if(n>0) "$n unread" else if(last.outgoing) "Sent" else "Received"),color=conversationColor(n>0,last.outgoing),fontWeight=FontWeight.Bold)
@@ -825,8 +861,9 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 }; Divider()
             } }
         } else {
+            HelpText(peer,Modifier.padding(top=8.dp),fontSize=16.sp,fontWeight=FontWeight.Bold)
             HelpText("As ${account.ifBlank {"—"}}",fontSize=12.sp,color=Muted)
-            if(peer=="ANSRVR") Command("ANSRVR commands"){groupChat="HOTG"}
+            if(peer=="ANSRVR" || peer==groupServer) Command("Group commands"){openGroup(MessageGroup(peer,""))}
             HelpTextButton(UiHelp.action(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"}),onClick={deliveryOptions=!deliveryOptions}) {HelpText(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"})}
             if(deliveryOptions) {
                 ChoiceMenu("Send via",chatOptions.route,listOf("best" to "Automatic (recommended)","rf" to "Radio only","is" to "Internet only"),Modifier.fillMaxWidth()) {route->scope.launch {val next=chatOptions.copy(route=route);model.database.saveOptions(account,peer,next);chatOptions=next}}
@@ -837,8 +874,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     val parts=if(segments.first().multipartId!=0L)segments.sortedBy {it.body.substringAfter('(').substringBefore('/').toIntOrNull()} else segments
                     val first=parts.first()
                     var details by remember {mutableStateOf(false)}
-                    val cardColor=if(MaterialTheme.colors.isLight){if(first.outgoing)Color(0xFFD9F0E6) else Color(0xFFDEEAF4)} else if(first.outgoing) Color(0xFF24473F) else Color(0xFF263740)
-                    Column(Modifier.fillMaxWidth().background(cardColor).padding(10.dp)) {
+                    MessageBubble(first.outgoing) {
                     if(first.multipartId!=0L) {
                         HelpText(parts.joinToString(""){it.body.substringAfter(") ")})
                         val total=first.body.substringAfter('/').substringBefore(')')
@@ -862,7 +898,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                         else -> row.status.replace('_', ' ')
                     }
                     HelpText(deliveryStatus,fontSize=12.sp,color=if(row.status=="ACKNOWLEDGED") Accent else Muted)
-                    HelpText(DateTimeFormatter.ofPattern("MMM d HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(row.time))+
+                    HelpText(messageTime(row.time)+
                         if(row.outgoing && row.attempts>0) " · ${row.attempts} delivery attempt${if(row.attempts==1) "" else "s"}" else "",
                         fontSize=10.sp,color=Muted)
                 } } }

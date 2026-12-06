@@ -47,7 +47,7 @@ internal val settingsSections=listOf(
 )
 internal val toolSections=listOf(
  NavigationSection("Station","Selected station","Everyday"),NavigationSection("Weather","Weather reports","Everyday"),NavigationSection("Tracks","Export a track","Everyday","GPX CSV"),NavigationSection("Offline","Download maps","Everyday","tiles offline"),NavigationSection("Alerts","Notifications","Everyday"),
- NavigationSection("Groups","Group messages","Messages & objects"),NavigationSection("QRU","Find nearby objects","Messages & objects"),NavigationSection("Bulletins","Bulletins","Messages & objects"),NavigationSection("Email","Send APRS email","Messages & objects"),NavigationSection("Frequency","Repeater objects","Messages & objects"),
+ NavigationSection("QRU","Find nearby objects","Messages & objects"),NavigationSection("Bulletins","Bulletins","Messages & objects"),NavigationSection("Email","Send APRS email","Messages & objects"),NavigationSection("Frequency","Repeater objects","Messages & objects"),
  NavigationSection("Telemetry","Telemetry charts","Measurements"),NavigationSection("GPS sky","GPS reception","Measurements"),NavigationSection("Local sensors","Local sensors","Measurements"),
  NavigationSection("GPX import","Import GPX","Advanced"),NavigationSection("Satellites","Satellite passes","Advanced"),NavigationSection("Weather boundaries","Weather boundaries","Advanced"),NavigationSection("Radio DX","Radio reach","Advanced"),NavigationSection("Direction finding","Direction finding","Advanced"),NavigationSection("Platforms","Device identification","Advanced")
 )

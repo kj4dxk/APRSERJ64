@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.aprsfoundation.core.*
 
@@ -19,7 +20,7 @@ internal fun smsPackets(number:String,body:String):List<String> {
     return AprsMessages.chunksByBytes(body,67-prefix.length).map {prefix+it}
 }
 
-@Composable internal fun SmsPanel(account:String,model:AppModel,rows:List<ChatRow>,initial:String,close:()->Unit) {
+@Composable internal fun SmsPanel(account:String,model:AppModel,rows:List<ChatRow>,initial:String) {
     var number by remember(initial) {mutableStateOf(initial)}
     var alias by remember(number) {mutableStateOf("")}
     var draft by remember(number) {mutableStateOf("")}
@@ -36,7 +37,6 @@ internal fun smsPackets(number:String,body:String):List<String> {
             catch(_:Exception){model.error.value="Unable to queue alias request"} finally {busy=false}}
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        HelpTextButton("Return to direct APRS conversations",onClick=close){HelpText("Back to messages")}
         HelpText("SMS via APRS")
         HelpText("Phone numbers and text are public on APRS. The recipient must subscribe at aprs.wiki and may reply STOP to unsubscribe. A gateway ACK confirms APRS receipt only.")
         HelpField("US, Puerto Rico and Canada use 10 digits, Australia 11, UK 12. You can also use a registered gateway alias.",number,{number=it.trim()},label={HelpText("Phone number or alias")},singleLine=true)
@@ -53,7 +53,14 @@ internal fun smsPackets(number:String,body:String):List<String> {
             HelpTextButton("Queue alias registration with the gateway",enabled=canManage,onClick={aliasCommand("add")}){HelpText("Register alias")}
             HelpTextButton("Queue alias removal with the gateway",enabled=canManage,onClick={aliasCommand("remove")}){HelpText("Remove alias")}
         }
-        thread.forEach {row->HelpText((if(row.outgoing)"You: " else "Received: ")+row.body.substringAfter(' '));HelpText(row.status)}
+        thread.forEach {row->
+            MessageBubble(row.outgoing) {
+                HelpText(if(row.outgoing) "You" else number,fontSize=12.sp)
+                HelpText(row.body.substringAfter(' '),Modifier.padding(vertical=4.dp))
+                HelpText(messageTime(row.time)+(if(row.outgoing) " · "+row.status.lowercase().replace('_',' ') else ""),fontSize=11.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         HelpField("SMS message body",draft,{draft=it},label={HelpText("Text message")})
         HelpText(draft.length.toString()+"/300 · "+(65-number.length)+" bytes per packet · "+packets.size+" packets")
         HelpTextButton("Send through the SMS gateway",enabled=packets.isNotEmpty() && !busy && AprsProtocol.validCallsign(account),onClick={

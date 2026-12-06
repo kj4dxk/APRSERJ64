@@ -166,21 +166,6 @@ import java.time.Instant
      Row {HelpCheckbox(UiHelp.action("Use downloaded base map only"),preferences.getProperty("offline.enabled").toBoolean(),{model.updateFeature("offline.enabled",it.toString())});HelpText("Use downloaded base map only",Modifier.padding(top=12.dp))}
      HelpText("Offline mode disables network overlays. Downloaded tiles and enabled local map files remain available.")
     }
-    "Groups"->{
-     val memberships by model.groups.entries.collectAsState();val groupReplies by model.groups.replies.collectAsState()
-     memberships.forEach {m->HelpText("${m.group}: ${m.state} · ${Instant.ofEpochMilli(m.time)}")}
-     groupReplies.takeLast(8).forEach {HelpText(it)}
-     HelpText("Announcement server: ${preferences.getProperty("groups.server")}")
-     HelpField(UiHelp.field("Group"),group,{group=it.uppercase()},label={HelpText("Group")},singleLine=true)
-     FlowRow(Modifier.fillMaxWidth()) {names(preferences.getProperty("groups.names")).forEach {g->HelpTextButton(UiHelp.action(g),onClick={group=g}){HelpText(g)}}}
-     HelpField(UiHelp.field("Announcement text"),message,{message=it},label={HelpText("Announcement text")},modifier=Modifier.fillMaxWidth(),fill=true)
-     Row {listOf("J" to "Join quietly","U" to "Leave","CQ" to "Announce","?" to "List groups","L" to "My groups").forEach {(action,label)->HelpTextButton(UiHelp.action(label),onClick={
-      runCatching {AprsServices.group(action,if(action in listOf("?","L")) "" else group,if(action=="CQ")message else "")}.onSuccess {command->send(preferences.getProperty("groups.server"),command)
-       if(action in listOf("J","U")){val groups=names(preferences.getProperty("groups.names")).toMutableSet();if(action=="J")groups.add(group) else groups.remove(group);model.updateFeature("groups.names",encodedNames(groups.toList()))}
-      }.onFailure {result="Check group and message length"}
-     }) {HelpText(label)}}}
-     HelpText("Membership confirmations show the last server response time. My groups requests a fresh list; unrecognized replies remain visible. Automatic keepalive is opt-in under Settings → Group messages.")
-    }
     "QRU"->{
      HelpText("Query destination: ${preferences.getProperty("kiosk.server")}")
      HelpField(UiHelp.field("Object group (INFO lists groups)"),qru,{qru=it.uppercase()},label={HelpText("Object group (INFO lists groups)")},singleLine=true)
