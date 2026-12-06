@@ -1,5 +1,5 @@
-2026.12.06.1311
+2026.12.06.1324
 
-Automatic GPX and CSV track logging now defaults to your configured callsign when the station list is empty. In Settings → Track logging, enter callsigns to record selected stations or * to record every station. Each selected station produces at most one file per enabled format per UTC day.
+The About window fits the available screen area. A visible scrollbar gives access to longer content, and Close stays within reach. On narrow windows, the link controls move below the address.
 
-Automatic track files older than the configured retention period (30 days by default) are pruned on startup and during recording. Custom exports are preserved. This release also adds a regression test for Voyager Mic-E reception using a simulated KISS port.
+Each manual, project and license link now has a Visit button to open its configured address in the default browser and a Copy icon to copy that address to the clipboard.
