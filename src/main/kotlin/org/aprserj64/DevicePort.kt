@@ -161,6 +161,9 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             config.protocol=="TEXT"->AprsTnc(AprsTnc.Protocol.TNC2)
             else->null
         }?.apply {
+            rejectedKissFrame={frame->
+                this@DevicePort.diagnostic("KISS channel "+config.number("channel")+" · unrecognized AX.25 data frame ("+frame.size+" bytes): "+frame.joinToString(" ") { "%02X".format(it) })
+            }
             diagnostic={report->status.update {old->
                 old.copy(modemSettings=old.modemSettings.filterNot {it.substringBefore(':')==report.substringBefore(':')}+report)
             }}

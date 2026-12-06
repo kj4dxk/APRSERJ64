@@ -13,7 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.aprsfoundation.core.RadioPacket
 
-data class TrafficEntry(val sequence: Long,val time: Long,val port: String,val direction: String,val packet: String,val satellite: Boolean,val duplicate:Boolean=false,val invalid:Boolean=false,val issue:String?=null)
+data class TrafficEntry(val sequence: Long,val time: Long,val port: String,val direction: String,val packet: String,val satellite: Boolean,val duplicate:Boolean=false,val invalid:Boolean=false,val issue:String?=null,val description:String?=null)
 
 /** Bounded monitor plus optional receive-only TNC2 feed. Never accepts transmit input. */
 class PacketMonitor(private val directory: Path,private val parent: CoroutineScope): AutoCloseable {
@@ -56,7 +56,7 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         } catch(_: Exception) {feedStatus.value="Local feed unavailable: port $port is in use or cannot be opened";feedPort=null}
     }
     @Synchronized fun record(port: String,direction: String,line: String) {
-        val clean=line.trimEnd('\r','\n').take(510);val packet=RadioPacket.parse(clean)
+        val clean=line.trimEnd('\r','\n').take(510);val packet=RadioPacket.parse(clean,receiveOnly=direction=="RX")
         val satellite=packet?.let {(listOf(it.source)+it.path).any {address->aliases.any {address.trimEnd('*').startsWith(it)}}} ?: false
         val now=System.currentTimeMillis()
         seen.entries.removeAll {now-it.value>=30000}
@@ -67,7 +67,14 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         val table=position?.symbolTable
         val issue=if(table!=null && table !in "/\\0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") "Invalid symbol table or overlay '$table'" else null
         val invalid=direction!="LOG" && (issue!=null || packet==null || packet.payload.firstOrNull() in listOf('!','=','/','@','`','\'') && position==null)
-        entries.value=(entries.value+TrafficEntry(++sequence,now,port,direction,clean,satellite,duplicate,invalid,issue)).takeLast(capacity)
+        val description=when {
+            direction=="LOG" -> null
+            packet?.destination=="ID" && position==null -> "Station identification · no position in this packet"
+            position?.micEStatus!=null -> "Mic-E position · "+java.lang.String.format(java.util.Locale.ROOT,"%.5f, %.5f",position.latitude,position.longitude)
+            packet?.payload?.firstOrNull() in listOf('\'','`','\u001c','\u001d') -> "Mic-E position could not be decoded"
+            else -> null
+        }
+        entries.value=(entries.value+TrafficEntry(++sequence,now,port,direction,clean,satellite,duplicate,invalid,issue,description)).takeLast(capacity)
         if(direction=="RX") peers.forEach {if(!it.queue.trySend(clean).isSuccess) {it.close();peers.remove(it)}}
     }
     suspend fun export(snapshot: List<TrafficEntry>): Path=withContext(Dispatchers.IO) {

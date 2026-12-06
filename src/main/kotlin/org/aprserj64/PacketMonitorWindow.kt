@@ -73,6 +73,7 @@ data class PacketStream(val port: String, val direction: String) {
             key(category,satellites,query) {LazyColumn(Modifier.weight(1f).fillMaxWidth()) {items(displayed.asReversed(),key={it.sequence}) {entry ->
                 Column(Modifier.padding(vertical=6.dp)) {
                     HelpText("${DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(entry.time))}  ${entry.direction}  ${entry.port}"+(if(entry.satellite) "  Satellite" else ""),color=MaterialTheme.colors.primary,fontSize=11.sp)
+                    entry.description?.let {HelpText(it,fontSize=12.sp)}
                     entry.issue?.let {HelpText(it,color=MaterialTheme.colors.error,fontSize=12.sp)}
                     SelectionContainerCompat(entry.packet)
                 };Divider()
