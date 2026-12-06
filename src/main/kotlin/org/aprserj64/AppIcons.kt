@@ -10,6 +10,7 @@ internal object AppIcons {
  private fun icon(name:String,draw:PathBuilder.()->Unit)=ImageVector.Builder(name,24.dp,24.dp,24f,24f).apply {
   path(stroke=SolidColor(Color.Black),strokeLineWidth=2f,pathBuilder=draw)
  }.build()
+ val Copy=icon("Copy") {moveTo(7f,16f);lineTo(4f,16f);lineTo(4f,3f);lineTo(15f,3f);lineTo(15f,6f);moveTo(9f,8f);lineTo(20f,8f);lineTo(20f,21f);lineTo(9f,21f);close()}
  val Menu=icon("Menu") {moveTo(4f,6f);lineTo(20f,6f);moveTo(4f,12f);lineTo(20f,12f);moveTo(4f,18f);lineTo(20f,18f)}
  val Add=icon("Zoom in") {moveTo(5f,12f);lineTo(19f,12f);moveTo(12f,5f);lineTo(12f,19f)}
  val Remove=icon("Zoom out") {moveTo(5f,12f);lineTo(19f,12f)}

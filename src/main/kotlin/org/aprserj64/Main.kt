@@ -467,24 +467,7 @@ fun main(args: Array<String>) {
         PacketMonitorWindow(model,stream,offset=(index%8+1)*24) {packetStreams.remove(stream)}
     }}
     if(portWorkspace) PortWorkspaceWindow(model) {portWorkspace=false}
-    if(about) AlertDialog(onDismissRequest={about=false},title={HelpText("APRSERJ64 ${AppVersion.value}")},text={
-        Column(Modifier.heightIn(max=500.dp).verticalScroll(rememberScrollState())) {
-         updateContent()
-         HelpButton("Check GitHub for an application update",enabled=!checking,onClick=::checkUpdates){HelpText("Check for updates")}
-         HelpText("Version "+AppVersion.value+"\nPortable folder: "+model.directory+"\nSettings: "+model.directory.resolve("settings.toml"))
-         HelpText("Copyright 2026 APRSERJ64 contributors.\nAGPL-3.0. No warranty.\n\nInspired by Lynn Deffenbaugh KJ4ERJ's APRSISCE/32. APRS by Bob Bruninga WB4APR. Map data © OpenStreetMap contributors.\n\nContains GPLv3 shared components. Third-party license notices are included in the app folder.")
-         listOf("APRSERJ64 manual" to "manual_url", "APRSIS32 manual" to "legacy_manual_url", "Original APRSISCE/32 wiki" to "legacy_wiki_url", "Attributions and licenses" to "credits_url", "APRS Foundation" to "foundation_url", "APRS Foundation GitHub" to "foundation_github_url", "Foundation APRSISCE/32 source" to "foundation_legacy_url", "APRSIS32 GitHub" to "legacy_source_url", "Passcode instructions" to "passcode_help_url").forEach {(label,key)->
-          val address=model.settings.getProperty("services.$key")
-          androidx.compose.foundation.ContextMenuArea(items={listOf(
-           androidx.compose.foundation.ContextMenuItem("Copy link address") {
-            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(address),null)
-           },
-           androidx.compose.foundation.ContextMenuItem("Open link") {Desktop.getDesktop().browse(URI(address))}
-          )}) {HelpTextButton("Open "+address,onClick={Desktop.getDesktop().browse(URI(address))}) {HelpText(label)}}
-          HelpText(address,fontSize=12.sp)
-         }
-        }
-    },confirmButton={HelpTextButton(UiHelp.action("Source & license"),onClick={Desktop.getDesktop().browse(URI(model.settings.getProperty("services.source_url")))}) {HelpText("Source & license")}},dismissButton={HelpTextButton(UiHelp.action("Close"),onClick={about=false}) {HelpText("Close")}})
+    if(about) AboutWindow(model,checking,updateContent,::checkUpdates) {about=false}
 }
 
 private fun stationJson(stations: List<AprsStation>) = buildJsonObject {
