@@ -17,7 +17,7 @@ Tracks, routes and named waypoints are supported. The import point/file limits k
 
 ## Automatic GPX and CSV logging
 
-Use **Settings → Track logging** to enable automatic track files, select calls, and set retention. The generated files live under `logs/tracks/`. Retention applies to those automatic files; do not assume it deletes exported files or all database history.
+Use **Settings → Track logging** to enable automatic track files, select calls, and set retention. With an empty station list the app records your configured callsign. Enter individual callsigns to record those stations, or enter `*` to record every station. Each selected station can create one file per enabled format per UTC day. Existing automatic files expire after the configured retention period (30 days by default). The generated files live under `logs/tracks/`. Retention applies to those automatic files; do not assume it deletes exported files or all database history.
 
 ## Replay and investigation
 

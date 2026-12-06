@@ -16,16 +16,34 @@ class TrackLog(private val home:Path,private val setting:(String)->String) {
   return Files.list(folder).use {paths->paths.filter {it.fileName.toString().endsWith(suffix)}
    .max(compareBy<Path> {it.fileName.toString()}).orElse(null)}
  }
+ private val automaticFile = Regex("""\d{4}-\d{2}-\d{2}-(?:[0-9a-f]{2})+\.(?:gpx|csv)""")
+ init { prune() }
+ private fun prune() {
+  val today=LocalDate.now(ZoneOffset.UTC).toString()
+  if(cleaned==today)return
+  cleaned=today
+  if(!Files.isDirectory(folder,LinkOption.NOFOLLOW_LINKS))return
+  val cutoff=Instant.now().minusSeconds(setting("logging.retention_days").toLong()*86400)
+  try {
+   Files.newDirectoryStream(folder).use { files ->
+    for(path in files) {
+     if(!automaticFile.matches(path.fileName.toString()) || !Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))continue
+     try {
+      if(Files.getLastModifiedTime(path,LinkOption.NOFOLLOW_LINKS).toInstant()<cutoff) Files.deleteIfExists(path)
+     } catch(_:java.io.IOException) { /* Retry open or inaccessible files on the next cleanup. */ }
+    }
+   }
+  } catch(_:java.io.IOException) { /* Recording can resume when the folder becomes accessible. */ }
+ }
  fun record(s:AprsStation) {
+  prune()
   if(!setting("logging.csv").toBoolean() && !setting("logging.gpx").toBoolean())return
-  val calls=names(setting("logging.calls"));if(calls.isNotEmpty() && s.callsign !in calls)return
+  val calls=names(setting("logging.calls"))
+  val selected=if(calls.isEmpty()) s.callsign.equals(setting("callsign"),ignoreCase=true)
+    else calls.any {it=="*" || it.equals(s.callsign,ignoreCase=true)}
+  if(!selected)return
   val day=Instant.ofEpochMilli(s.heardAtMillis).atZone(ZoneOffset.UTC).toLocalDate().toString()
   Files.createDirectories(folder)
-  if(cleaned!=day) {
-   val cutoff=System.currentTimeMillis()-setting("logging.retention_days").toLong()*86400000
-   Files.list(folder).use {stream->stream.filter {it.fileName.toString().matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}-.+\\.(gpx|csv)"))}.forEach {if(Files.getLastModifiedTime(it).toMillis()<cutoff)Files.deleteIfExists(it)}}
-   cleaned=day
-  }
   // Encode arbitrary object names rather than permit paths or collisions.
   val name=fileKey(s.callsign)
   val stem="$day-$name"

@@ -32,7 +32,7 @@ object AdditionalPreferences {
   BeaconField("telemetry.title","Telemetry project title","Station telemetry"),
   BeaconField("logging.csv","Automatically log tracks to CSV","false",SettingKind.BOOLEAN),
   BeaconField("logging.gpx","Automatically log tracks to GPX","true",SettingKind.BOOLEAN),
-  BeaconField("logging.calls","Stations to log (empty: all received positions)","[]",SettingKind.STRINGS),
+  BeaconField("logging.calls","Stations to log (empty: own callsign only; *: all stations)","[]",SettingKind.STRINGS),
   BeaconField("logging.retention_days","Automatic track file retention (days)","30",SettingKind.INTEGER),
   BeaconField("legacyweather.enabled","Receive APRS NWS warnings","false",SettingKind.BOOLEAN),
   BeaconField("legacyweather.filter","APRS-IS NWS warning filter","g/NWS*"),

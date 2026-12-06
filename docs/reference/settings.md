@@ -289,7 +289,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | --- | --- | --- |
 | `logging.csv` | `false` | Automatically log tracks to CSV |
 | `logging.gpx` | `true` | Automatically log tracks to GPX |
-| `logging.calls` | `[]` | Stations to log (empty: all received positions) |
+| `logging.calls` | `[]` | Stations to log (empty: own callsign only; *: all stations) |
 | `logging.retention_days` | `30` | Automatic track file retention (days) |
 
 ## messaging

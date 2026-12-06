@@ -47,6 +47,24 @@ class MobileRadioIntegrationTest {
             result
         }
 
+    @Test fun voyagerMicEReachesStationListWithSameBaseCall(): Unit = runBlocking {
+        val home=Files.createTempDirectory("aprserj64-voyager-").also(PortableHome::prepare)
+        listener().use {rf->
+            val settings=SettingsStore(home)
+            settings.values.putAll(mapOf("callsign" to "SV1UY-1","autoConnect" to "false","beacon.enabled" to "false"))
+            settings.ports=listOf(port("Voyager",rf).apply {setProperty("transmit","false")})
+            settings.save()
+            AppModel(home).use {app->accept(rf).use {modem->
+                val packet=RadioPacket("SV1UY-2","S7UV00",listOf("WIDE2-2"),"'3K l  K\\]  (92)")
+                modem.send(Kiss.encode(packet,0))
+                await {app.stations.value.any {it.callsign==packet.source}}
+                val station=app.stations.value.first {it.callsign==packet.source}
+                assertEquals(37+56/60.0,station.latitude,0.00001)
+                assertEquals(23+47.04/60.0,station.longitude,0.00001)
+            }}
+        }
+    }
+
     @Test fun fixedPositionNeedsConfirmationAndEditsKeepUnchangedPortsOpen(): Unit = runBlocking {
         val home=Files.createTempDirectory("aprserj64-confirm-").also(PortableHome::prepare)
         listener().use {original->listener().use {replacement->listener().use {second->

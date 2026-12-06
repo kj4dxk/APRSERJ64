@@ -39,6 +39,7 @@ class RemainingFeaturesTest {
  }
  @Test fun automaticTrackFilesAreValidAcrossRestart() {
   val dir=home();val p=SettingsStore(dir).values;p.setProperty("logging.csv","true");p.setProperty("logging.gpx","true")
+  p.setProperty("logging.calls",encodedNames(listOf("OBJ<&")))
   val now=System.currentTimeMillis();val station=AprsStation("OBJ<&",28.5,-81.2,'/','-',"",now)
   TrackLog(dir){p.getProperty(it)}.record(station)
   TrackLog(dir){p.getProperty(it)}.record(station.copy(latitude=28.51,heardAtMillis=now+1000))
@@ -47,6 +48,24 @@ class RemainingFeaturesTest {
   val doc=javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(gpx.toFile())
   assertEquals(2,doc.getElementsByTagName("trkpt").length)
   assertEquals(3,Files.readAllLines(files.single {it.toString().endsWith("csv")}).size)
+ }
+ @Test fun trackFilesDefaultToOwnCallAndRespectAllStationSelection() {
+  val dir=home()
+  val p=SettingsStore(dir).values.apply {setProperty("callsign","KJ4DXK-7")}
+  val log=TrackLog(dir){p.getProperty(it)}
+  val position=AprsStation("KJ4DXK-7",28.5,-81.2,'/','-',"",System.currentTimeMillis())
+  repeat(100){log.record(position.copy(callsign="TEST-$it"))}
+  log.record(position)
+  assertNotNull(log.latestGpx(position.callsign))
+  assertNull(log.latestGpx("TEST-1"))
+  p.setProperty("logging.calls",encodedNames(listOf("*")))
+  log.record(position.copy(callsign="TEST-1"))
+  val old=assertNotNull(log.latestGpx("TEST-1"))
+  val keep=Files.writeString(old.resolveSibling("2020-01-01-my-export.gpx"),"keep")
+  for(path in listOf(old,keep)) Files.setLastModifiedTime(path,java.nio.file.attribute.FileTime.from(Instant.EPOCH))
+  p.setProperty("logging.gpx","false")
+  TrackLog(dir){p.getProperty(it)}
+  assertFalse(Files.exists(old));assertTrue(Files.exists(keep))
  }
  @Test fun ownTelemetryDefinitionsAndSamplesAreDecodable() {
   val p=SettingsStore(home()).values
