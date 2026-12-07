@@ -1,3 +1,9 @@
+2026.12.06.2334 (development)
+
+- Use APRSERJui for ribbon presentation, sidebar frames and scrollable forms; APRSERJX consumes the same implementation. Keep platform map hosts, device access and updater execution separate.
+- Update to the merged shared core with Mic-E messaging capability, current route selection and portable offline tile ordering.
+- Retain unsent conversation drafts while hiding the message pane.
+
 2026.12.06.2014
 
 Open Messages → Inbox → Find operators to find stations advertising operator presence or messaging capability, and stations heard replying to the original sender within 15 minutes. The Recent replies list updates as soon as a qualifying reply is decoded. Select a callsign to open its chat.

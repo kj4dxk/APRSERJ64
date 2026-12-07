@@ -287,6 +287,8 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `logging.full_feed_mode` | `"callsign default"` | Record the full APRS-IS feed to SQLite |
+| `logging.full_feed_endpoint` | `"rotate.aprs.net:10152"` | Full-feed server and port |
 | `logging.csv` | `false` | Automatically log tracks to CSV |
 | `logging.gpx` | `true` | Automatically log tracks to GPX |
 | `logging.calls` | `[]` | Stations to log (empty: own callsign only; *: all stations) |

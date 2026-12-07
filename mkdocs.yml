@@ -39,6 +39,7 @@ nav:
       - Weather: tools/weather.md
       - Telemetry: tools/telemetry.md
       - Tracks and GPX: tools/tracks.md
+      - Full-feed archive: full-feed-archive.md
       - Satellites and GPS sky: tools/satellites.md
       - Digital-mode imports: tools/digital.md
   - Reference:
@@ -51,6 +52,7 @@ nav:
       - Query responses: reference/queries.md
       - Files and updates: reference/files.md
       - Windows and Linux settings: settings-interchange.md
+      - Shared desktop UI: shared-desktop-ui.md
       - Version numbering: reference/versioning.md
       - Compatibility and limits: reference/compatibility.md
       - Sources and credits: reference/credits.md
