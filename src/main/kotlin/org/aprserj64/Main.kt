@@ -224,14 +224,14 @@ fun main(args: Array<String>) {
     var portWorkspace by remember {mutableStateOf(false)}
     fun checkUpdates() {
         if(checking)return
-        checking=true;updateStatus="Checking GitHub for a newer releaseâ€¦"
+        checking=true;updateStatus="Checking GitHub for a newer release…"
         scope.launch {
             var worker:UpdateWorker?=null
             try {
                 worker=UpdateWorker.start(model.directory,model.settings.getProperty("services.release_api_url"))
                 updateWorker=worker
                 while(worker.process.isAlive) {
-                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified updateâ€¦";closeForUpdate();break}
+                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified update…";closeForUpdate();break}
                     updateVersion=worker.confirmation()
                     worker.read("status")?.takeIf {it.isNotBlank()}?.let {updateStatus=it}
                     delay(250)
@@ -246,7 +246,7 @@ fun main(args: Array<String>) {
     val updateContent:@Composable ()->Unit = {
         UpdateRibbon(updateStatus,checking,available=updateVersion,
             onInstall={runCatching {updateWorker?.approve()}.onFailure {updateStatus=it.message ?: "Unable to confirm update."};updateVersion=null},
-            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling updateâ€¦"},
+            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling update…"},
             onDismiss={updateStatus=""})
     }
     fun navigate(destination:String) {
@@ -285,7 +285,7 @@ fun main(args: Array<String>) {
     historyCall?.let {call->
         val points by produceState(emptyList<AprsFix>(),call){value=model.archive.track(call)}
         AlertDialog(onDismissRequest={historyCall=null},title={HelpText(call+" track history")},text={
-            LazyColumn(Modifier.heightIn(max=400.dp)){if(points.isEmpty())item {HelpText("No recorded positions")};items(points){fix->HelpText(Instant.ofEpochMilli(fix.timeMillis).toString()+" Â· "+fix.latitude+", "+fix.longitude)}}
+            LazyColumn(Modifier.heightIn(max=400.dp)){if(points.isEmpty())item {HelpText("No recorded positions")};items(points){fix->HelpText(Instant.ofEpochMilli(fix.timeMillis).toString()+" · "+fix.latitude+", "+fix.longitude)}}
         },confirmButton={Command("Close"){historyCall=null}})
     }
     var rows by remember { mutableStateOf<List<ChatRow>>(emptyList()) }
@@ -296,7 +296,7 @@ fun main(args: Array<String>) {
         Row(Modifier.fillMaxWidth().background(Panel).padding(12.dp,2.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 HelpTextButton("Change your callsign, SSID or APRS-IS passcode.",onClick={settings=true},contentPadding=PaddingValues(0.dp)) {
-                    HelpText(if(demo) "Practice Â· $account" else account.ifBlank {"Set up your station"},color=Accent,fontWeight=FontWeight.Bold)
+                    HelpText(if(demo) "Practice · $account" else account.ifBlank {"Set up your station"},color=Accent,fontWeight=FontWeight.Bold)
                     Spacer(Modifier.width(4.dp));Icon(AppIcons.ArrowDropDown,"Change callsign or passcode",Modifier.size(16.dp))
                 }
                 HelpText(connectionLabel(connection,demo),color=Muted,fontSize=12.sp)
@@ -321,10 +321,10 @@ fun main(args: Array<String>) {
                     HelpMenuItem(UiHelp.action("Station details"),onClick={appMenu=false;openTool("Station")}) {HelpText("Station details")}
                     HelpMenuItem(UiHelp.action("Weather reports"),onClick={appMenu=false;openTool("Weather")}) {HelpText("Weather reports")}
                     HelpMenuItem(UiHelp.action("Download maps"),onClick={appMenu=false;openTool("Offline")}) {HelpText("Download maps")}
-                    HelpMenuItem(UiHelp.action("All toolsâ€¦"),onClick={appMenu=false;openTool("Station")}) {HelpText("All toolsâ€¦")}
+                    HelpMenuItem(UiHelp.action("All tools…"),onClick={appMenu=false;openTool("Station")}) {HelpText("All tools…")}
                     Divider()
-                    HelpMenuItem(UiHelp.action("Radio & GPS portsâ€¦"),onClick={appMenu=false;portWorkspace=true}) {HelpText("Radio & GPS portsâ€¦")}
-                    HelpMenuItem(UiHelp.action("Packet monitorâ€¦"),onClick={appMenu=false;packetMonitor=true}) {HelpText("Packet monitorâ€¦")}
+                    HelpMenuItem(UiHelp.action("Radio & GPS ports…"),onClick={appMenu=false;portWorkspace=true}) {HelpText("Radio & GPS ports…")}
+                    HelpMenuItem(UiHelp.action("Packet monitor…"),onClick={appMenu=false;packetMonitor=true}) {HelpText("Packet monitor…")}
                     Divider()
                     if(connection==AprsConnectionState.STOPPED) HelpMenuItem(UiHelp.action("Practice with local demo"),onClick={appMenu=false;model.localDemo()}) {HelpText("Practice with local demo")}
                     else HelpMenuItem(UiHelp.action(if(demo) "Stop practice" else "Disconnect APRS-IS"),onClick={appMenu=false;model.disconnect(remember=!demo)}) {HelpText(if(demo) "Stop practice" else "Disconnect APRS-IS")}
@@ -346,7 +346,7 @@ fun main(args: Array<String>) {
             Row(Modifier.fillMaxWidth().background(if(MaterialTheme.colors.isLight)Color(0xFFDEECE9) else Color(0xFF203940)).horizontalScroll(rememberScrollState()).padding(horizontal=8.dp,vertical=4.dp)) {
                 when(tab) {
                     "Enables" -> {
-                        CommandGroup("APRS-IS") { Command(if(connection==AprsConnectionState.STOPPED) "Connectâ€¦" else "Disconnect"){if(connection==AprsConnectionState.STOPPED) settings=true else model.disconnect(remember=!demo)} }
+                        CommandGroup("APRS-IS") { Command(if(connection==AprsConnectionState.STOPPED) "Connect…" else "Disconnect"){if(connection==AprsConnectionState.STOPPED) settings=true else model.disconnect(remember=!demo)} }
                         CommandGroup("Beaconing"){HelpSwitch("Enable or disable station beaconing",beacon.enabled,{saveFlag("beacon.enabled",it)});HelpText(if(beacon.enabled) "On" else "Off")}
                         CommandGroup("Radio ports") {
                             model.ports.forEachIndexed {index,port ->
@@ -356,9 +356,9 @@ fun main(args: Array<String>) {
                                     model.savePreferences(java.util.Properties().apply {putAll(model.settings)},model.entities,ports)
                                 }
                             }
-                            Command("Manage portsâ€¦",icon=AppIcons.Settings){portWorkspace=true}
+                            Command("Manage ports…",icon=AppIcons.Settings){portWorkspace=true}
                         }
-                        CommandGroup("Diagnostics"){Command("Packet monitorâ€¦",icon=AppIcons.Search){packetMonitor=true}}
+                        CommandGroup("Diagnostics"){Command("Packet monitor…",icon=AppIcons.Search){packetMonitor=true}}
                     }
                     "Messages" -> {
                         CommandGroup("Conversation"){
@@ -374,7 +374,7 @@ fun main(args: Array<String>) {
                     }
                     "Screen" -> {
                         CommandGroup("Map"){
-                            Command("Appearanceâ€¦",icon=AppIcons.Settings){navigate("settings:Map")}
+                            Command("Appearance…",icon=AppIcons.Settings){navigate("settings:Map")}
                             val showCallsigns=remember(settingsRevision){model.settings.getProperty("tactical.labels")=="all"}
                             Command(if(showCallsigns) "Hide callsigns" else "Show callsigns"){
                                 model.updateFeature("tactical.labels",if(showCallsigns) "none" else "all")
@@ -391,12 +391,12 @@ fun main(args: Array<String>) {
                         CommandGroup("Tracking"){Command("Track selected",selected!=null && selected !in tracking && tracking.size<8){selected?.let(tracking::add)}}
                     }
                     "Configure" -> {
-                        CommandGroup("Station"){Command("General settingsâ€¦",icon=AppIcons.Settings){preferences=true};Command("Beaconingâ€¦",icon=AppIcons.Send){navigate("settings:Beacon")}}
-                        CommandGroup("Connections"){Command("Radio & GPS portsâ€¦",icon=AppIcons.Settings){portWorkspace=true};Command("Station loginâ€¦"){settings=true}}
+                        CommandGroup("Station"){Command("General settings…",icon=AppIcons.Settings){preferences=true};Command("Beaconing…",icon=AppIcons.Send){navigate("settings:Beacon")}}
+                        CommandGroup("Connections"){Command("Radio & GPS ports…",icon=AppIcons.Settings){portWorkspace=true};Command("Station login…"){settings=true}}
                     }
                     "Clear" -> CommandGroup("Filters and notices"){
                         var open by remember {mutableStateOf(false)}
-                        Box { Command("Choose what to clearâ€¦"){open=true};DropdownMenu(open,{open=false}){
+                        Box { Command("Choose what to clear…"){open=true};DropdownMenu(open,{open=false}){
                             HelpMenuItem("Hide currently received stations and objects from the map and station list. New position reports appear as they arrive; history and imported layers are retained.",onClick={open=false;model.updateFeature("display.cleared_before_millis",System.currentTimeMillis().toString());selected=null}){Text("Clear received stations and objects")}
                             HelpMenuItem("Reset the visible station search and category for this window. Saved starting filters, subscriptions, stations and chats are preserved.",onClick={open=false;search="";kind="all"}){Text("Reset station search and category")}
                             HelpMenuItem("Dismiss the activity banner and its in-memory list until another event arrives. Station records and messages are preserved.",onClick={open=false;model.activity.dismiss()}){Text("Dismiss displayed activity notices")}
@@ -458,7 +458,7 @@ fun main(args: Array<String>) {
                 } }
                 HelpText(if(beacon.enabled) "Beacon position: ${beacon.source.lowercase()}" else "Beaconing off",fontSize=12.sp,color=Accent)
                 HelpText(beaconDetail(beacon.detail),fontSize=11.sp,color=Muted)
-                portStatuses.forEach {p->HelpText("${p.name}: ${p.detail} Â· RX ${p.received} / TX ${p.transmitted}"+(if(p.dropped>0) " / Dropped ${p.dropped}" else ""),fontSize=11.sp,color=Muted)}
+                portStatuses.forEach {p->HelpText("${p.name}: ${p.detail} · RX ${p.received} / TX ${p.transmitted}"+(if(p.dropped>0) " / Dropped ${p.dropped}" else ""),fontSize=11.sp,color=Muted)}
                 beacon.sentAt?.let {HelpText("Last sent "+DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it)),fontSize=11.sp,color=Muted)}
             }
             val own=beacon.position?.takeIf {account.isNotBlank()}?.let {p -> AprsStation(account,p.fix.latitude,p.fix.longitude,
@@ -783,7 +783,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 }
             }
         }
-        val attribution=if(localMap!=null) (listOf(viewSettings.getProperty("map.attribution"),"Â© OpenStreetMap contributors").distinct().joinToString(" Â· "))
+        val attribution=if(localMap!=null) (listOf(viewSettings.getProperty("map.attribution"),"© OpenStreetMap contributors").distinct().joinToString(" · "))
             else viewSettings.getProperty("map.attribution")
         HelpText(attribution,Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.White.copy(alpha=0.88f))
             .clickable {Desktop.getDesktop().browse(URI(viewSettings.getProperty("map.attribution_url")))}.padding(5.dp),color=Color(0xFF263740),fontSize=11.sp)
@@ -806,7 +806,7 @@ private data class MessageGroup(val server:String,val name:String)
         return groupIn(row,server)?.let {MessageGroup(server,it)}
     }
     fun label(row:ChatRow)=smsPeer(row)?.let {"SMS @$it"}
-        ?: groupFor(row)?.let {"${it.name} Â· ${it.server}"} ?: row.peer
+        ?: groupFor(row)?.let {"${it.name} · ${it.server}"} ?: row.peer
     fun openRow(row:ChatRow) {
         val number=smsPeer(row)
         val group=groupFor(row)
@@ -894,14 +894,17 @@ private data class MessageGroup(val server:String,val name:String)
                 },fontSize=12.sp,color=Muted)
                 var now by remember {mutableStateOf(System.currentTimeMillis())}
                 LaunchedEffect(Unit) {while(true){now=System.currentTimeMillis();delay(3000)}}
-                val candidates=model.chatDiscovery.list(category,now,account)
+                val replyRevision=if(category==DiscoveryList.REPLIES) model.chatDiscovery.replyChanges.collectAsState().value else 0L
+                val candidates=remember(category,account,now,replyRevision) {
+                    model.chatDiscovery.list(category,System.currentTimeMillis(),account)
+                }
                 LazyColumn(Modifier.weight(1f)) {
                     if(candidates.isEmpty()) item {HelpText("No matching stations heard yet.",Modifier.padding(vertical=12.dp),color=Muted)}
                     items(candidates,key={it.call}) {station->
                         Column(Modifier.fillMaxWidth().clickable {select(station.call)}.padding(vertical=8.dp)) {
                             HelpText(station.call,fontWeight=FontWeight.Bold)
                             val age=(now-station.time)/60_000
-                            HelpText(station.detail+" Â· "+(if(age==0L) "just now" else "$age min ago"),fontSize=12.sp,color=Muted)
+                            HelpText(station.detail+" · "+(if(age==0L) "just now" else "$age min ago"),fontSize=12.sp,color=Muted)
                         }
                         Divider()
                     }
@@ -917,13 +920,13 @@ private data class MessageGroup(val server:String,val name:String)
                 items(threads,key={label(it.last())}) {thread ->
                 Column(Modifier.fillMaxWidth().clickable {openRow(thread.last())}.padding(vertical=12.dp)) {
                     val last=thread.last();val n=thread.count {it.unread}
-                    HelpText(label(last)+" Â· "+(if(n>0) "$n unread" else if(last.outgoing) "Sent" else "Received"),color=conversationColor(n>0,last.outgoing),fontWeight=FontWeight.Bold)
+                    HelpText(label(last)+" · "+(if(n>0) "$n unread" else if(last.outgoing) "Sent" else "Received"),color=conversationColor(n>0,last.outgoing),fontWeight=FontWeight.Bold)
                     HelpText(thread.last().body,maxLines=2,color=Muted,fontSize=12.sp)
                 }; Divider()
             } }
         } else {
             HelpText(peer,Modifier.padding(top=8.dp),fontSize=16.sp,fontWeight=FontWeight.Bold)
-            HelpText("As ${account.ifBlank {"â€”"}}",fontSize=12.sp,color=Muted)
+            HelpText("As ${account.ifBlank {"—"}}",fontSize=12.sp,color=Muted)
             if(peer=="ANSRVR" || peer==groupServer) Command("Group commands"){openGroup(MessageGroup(peer,""))}
             HelpTextButton(UiHelp.action(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"}),onClick={deliveryOptions=!deliveryOptions}) {HelpText(if(deliveryOptions) "Hide delivery options" else "Delivery: "+when(chatOptions.route){"rf"->"Radio only";"is"->"Internet only";else->"Automatic"})}
             if(deliveryOptions) {
@@ -948,19 +951,19 @@ private data class MessageGroup(val server:String,val name:String)
                     HelpText(row.body,Modifier.padding(vertical=5.dp),fontSize=14.sp)
                     if(row.outgoing && row.status in listOf("NO_ACK","REJECTED")) HelpTextButton(UiHelp.action("Retry as new message"),onClick={scope.launch {model.database.retry(account,row.id)}}) {HelpText("Retry as new message")}
                     val deliveryStatus = when (row.status) {
-                        "QUEUED" -> "Queued â€” waiting for a connection or eligible route"
-                        "SENDING" -> "Sendingâ€¦"
-                        "WAITING" -> "Sent â€” waiting for acknowledgment"
-                        "ACKNOWLEDGED" -> "Delivered â€” acknowledgment received"
-                        "SENT" -> "Sent â€” acknowledgment not requested"
-                        "NO_ACK" -> "No acknowledgment â€” delivery unconfirmed"
+                        "QUEUED" -> "Queued — waiting for a connection or eligible route"
+                        "SENDING" -> "Sending…"
+                        "WAITING" -> "Sent — waiting for acknowledgment"
+                        "ACKNOWLEDGED" -> "Delivered — acknowledgment received"
+                        "SENT" -> "Sent — acknowledgment not requested"
+                        "NO_ACK" -> "No acknowledgment — delivery unconfirmed"
                         "REJECTED" -> "Rejected by recipient"
                         "RECEIVED" -> "Received"
                         else -> row.status.replace('_', ' ')
                     }
                     HelpText(deliveryStatus,fontSize=12.sp,color=if(row.status=="ACKNOWLEDGED") Accent else Muted)
                     HelpText(messageTime(row.time)+
-                        if(row.outgoing && row.attempts>0) " Â· ${row.attempts} delivery attempt${if(row.attempts==1) "" else "s"}" else "",
+                        if(row.outgoing && row.attempts>0) " · ${row.attempts} delivery attempt${if(row.attempts==1) "" else "s"}" else "",
                         fontSize=10.sp,color=Muted)
                 } } }
             }
@@ -971,11 +974,11 @@ private data class MessageGroup(val server:String,val name:String)
                     else -> false
                 }
             }.padding(top=8.dp),label={Text("Message")},maxLines=3)
-            if(draft.isNotEmpty() && !AprsMessages.validLongText(draft)) HelpText("Use 1â€“300 printable ASCII or Greek characters; no line breaks, {, | or ~.",fontSize=12.sp,color=MaterialTheme.colors.error)
+            if(draft.isNotEmpty() && !AprsMessages.validLongText(draft)) HelpText("Use 1–300 printable ASCII or Greek characters; no line breaks, {, | or ~.",fontSize=12.sp,color=MaterialTheme.colors.error)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 val parts=if(AprsMessages.validLongText(draft)) AprsMessages.split(draft) else emptyList()
                 val used=parts.lastOrNull()?.encodeToByteArray()?.size ?: 0
-                HelpText(draft.length.toString()+"/300 Â· $used/67 bytes Â· "+parts.size.coerceAtLeast(1)+" packet(s)",color=Muted,fontSize=10.sp)
+                HelpText(draft.length.toString()+"/300 · $used/67 bytes · "+parts.size.coerceAtLeast(1)+" packet(s)",color=Muted,fontSize=10.sp)
                 Spacer(Modifier.weight(1f))
                 HelpButton(UiHelp.action("Send"),onClick={submitDraft()},enabled=canSubmit) {Icon(AppIcons.Send,null,Modifier.size(16.dp));Spacer(Modifier.width(6.dp));HelpText("Send")}
             }
@@ -1035,10 +1038,10 @@ private data class MessageGroup(val server:String,val name:String)
                         imported=true;manual=false;validation="";importMessage=""
                     } catch(e:Exception) {importMessage=if(e is IllegalArgumentException && e.message in listOf("Choose an APRSIS32 XML file under 32 MB.","Choose an APRSIS32 configuration XML file.","This XML has no usable station callsign.","The saved APRS-IS passcode is invalid. Use manual setup.")) e.message.orEmpty() else "Unable to import this APRSIS32 configuration. Check the file or use manual setup."}
                 }
-            }){HelpText("Import APRSIS32 settingsâ€¦")}
+            }){HelpText("Import APRSIS32 settings…")}
             HelpText("Import your callsign, APRS-IS passcode, server and receive-area coordinates. Radio ports and beacon settings are configured separately.",fontSize=12.sp)
             if(importMessage.isNotBlank()) HelpText(importMessage,color=MaterialTheme.colors.error)
-            if(imported && !manual) HelpText("$call Â· "+(if(receiveOnly) "Receive only" else "Saved passcode loaded")+" Â· $host")
+            if(imported && !manual) HelpText("$call · "+(if(receiveOnly) "Receive only" else "Saved passcode loaded")+" · $host")
             if(!manual) HelpTextButton("Enter or edit station settings",onClick={manual=true}){HelpText(if(imported) "Edit imported settings" else "Enter settings manually")}
             if(manual && setupIssue!=null) HelpText(setupIssue!!,color=MaterialTheme.colors.error)
             if(validation.isNotBlank()) HelpText(validation,color=MaterialTheme.colors.error)
@@ -1098,7 +1101,7 @@ private data class MessageGroup(val server:String,val name:String)
             HelpOutlinedButton("Check these credentials with APRS-IS without saving them or sending messages or beacons.",enabled=!testing,onClick={
                 validation=ConnectionSetup.problem(call,if(receiveOnly) "-1" else pass).orEmpty()
                 if(validation.isBlank()) {
-                    testing=true;testResult="Testing APRS-IS loginâ€¦"
+                    testing=true;testResult="Testing APRS-IS login…"
                     val testCall=call;val testPass=if(receiveOnly) "-1" else pass;val testHost=host
                     testJob=connectionScope.launch {
                         try {testResult=ConnectionProbe.test(testCall,testPass,testHost,network=model.network)}
@@ -1107,9 +1110,9 @@ private data class MessageGroup(val server:String,val name:String)
                         finally {testing=false}
                     }
                 }
-            }) {HelpText(if(testing) "Testingâ€¦" else "Test connection")}
+            }) {HelpText(if(testing) "Testing…" else "Test connection")}
             if(testResult.isNotBlank()) androidx.compose.foundation.text.selection.SelectionContainer {Text(testResult)}
-            HelpText("Your beacon position is separate: check Settings â†’ My position before transmitting.",fontSize=12.sp)
+            HelpText("Your beacon position is separate: check Settings → My position before transmitting.",fontSize=12.sp)
             }
             }
             Row {HelpTextButton(UiHelp.action("Cancel"),onClick=dismiss){HelpText("Cancel")}; Spacer(Modifier.weight(1f)); HelpButton("Save your login and connect now. Reconnect automatically until you explicitly disconnect.",enabled=!testing && (manual || imported),onClick={

@@ -56,7 +56,9 @@ class ChatDiscoveryTest {
         message("W2BBB-1","W3CCC","Wrong recipient",4)
         message("W2BBB-2","W1AAA","Other SSID",5)
         assertTrue(calls(DiscoveryList.REPLIES,5).isEmpty())
+        assertEquals(0L,tracker.replyChanges.value)
         message("W2BBB-1","W1AAA","Hello there",900001)
+        assertEquals(1L,tracker.replyChanges.value)
         assertEquals(listOf("W2BBB-1"),calls(DiscoveryList.REPLIES,900001))
         assertTrue(calls(DiscoveryList.REPLIES,1800002).isEmpty())
     }

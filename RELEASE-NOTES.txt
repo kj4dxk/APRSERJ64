@@ -1,7 +1,9 @@
-2026.12.06.2002
+2026.12.06.2014
 
-Open Messages → Inbox → Find operators to find stations advertising operator presence or messaging capability, and stations heard replying to the original sender within 15 minutes. Select a callsign to open its chat.
+Open Messages → Inbox → Find operators to find stations advertising operator presence or messaging capability, and stations heard replying to the original sender within 15 minutes. The Recent replies list updates as soon as a qualifying reply is decoded. Select a callsign to open its chat.
 
 Operator-presence advertising defaults on for every callsign. After keyboard or mouse activity in APRSERJ64, station beacons carry the O overlay for 15 minutes. Subsequent beacons use the configured symbol. Messaging capability is advertised by default, including in Mic-E. Existing saved preferences are honored.
 
 In Settings, search for “full feed” to see archive size, growth estimates, and database query instructions. Show archived stations around the current map center or choose Everything for worldwide coverage. Reducing the radius removes archive markers outside it. Settings search also recognizes additional terms across categories.
+
+Corrected damaged punctuation in the Clear ribbon, chat panel, and other window labels.

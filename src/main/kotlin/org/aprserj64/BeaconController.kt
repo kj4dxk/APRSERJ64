@@ -96,9 +96,9 @@ class BeaconController(private val account: String, private val ports: RadioPort
         val blocks=buildList {
             if(!config.bool("beacon.enabled")) add("Turn on beaconing under Enables.")
             if(account.isBlank()) add("Set your station callsign under Connection.")
-            if(p?.current!=true) add(if(config.text("position.source")=="fixed") "Confirm your fixed position under Settings Ã¢â€ â€™ My position." else "Check the GPS connection, fix age and accuracy.")
+            if(p?.current!=true) add(if(config.text("position.source")=="fixed") "Confirm your fixed position under Settings → My position." else "Check the GPS connection, fix age and accuracy.")
             if(!verified) {
-                if(!internet && !rf) add("Enable an output under Settings Ã¢â€ â€™ Beaconing.")
+                if(!internet && !rf) add("Enable an output under Settings → Beaconing.")
                 if(internet) add("Connect to APRS-IS with a verified login.")
                 if(rf) add("Connect an RF port with transmit and beacon permissions.")
             }

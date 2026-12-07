@@ -2,6 +2,8 @@
 package org.aprserj64
 
 import org.aprsfoundation.core.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal enum class DiscoveryList(val label:String) {
     PRESENT("Operator present"), CAPABLE("Messaging capable"), REPLIES("Recent replies")
@@ -17,6 +19,8 @@ internal fun operatorBeaconFormat(format:BeaconFormat,enabled:Boolean,lastInput:
 internal class ChatDiscovery {
     private val present = mutableMapOf<String,ChatCandidate>()
     private val capable = mutableMapOf<String,ChatCandidate>()
+    private val replyRevision = MutableStateFlow(0L)
+    val replyChanges = replyRevision.asStateFlow()
     private val replies = mutableMapOf<String,ChatCandidate>()
     private val directed = mutableMapOf<Pair<String,String>,Long>()
     private val duplicates = mutableMapOf<AprsMessage,Long>()
@@ -63,6 +67,7 @@ internal class ChatDiscovery {
                         val minutes=(now-first)/60_000
                         val lag=if(minutes==0L) "under 1 min" else "$minutes min"
                         replies[call]=ChatCandidate(call,now,"Replied to $to in $lag")
+                        replyRevision.value++
                     }
                 }
                 directed[call to to]=now
