@@ -32,6 +32,12 @@ class OperatorReviewTest {
                 val rf=monitor.entries.value.filter(PacketStream("TNC","RX")::matches).single()
                 val sent=monitor.entries.value.filter(PacketStream("APRS-IS","TX")::matches).single()
                 assertEquals(rf.packet,sent.packet)
+                val wx="N0CALL>APRS:!!0000008002140000----------------0009004A00000000"
+                monitor.record("APRS-IS","RX",wx)
+                assertFalse(monitor.entries.value.last().invalid)
+                assertEquals("Ultimeter weather report",monitor.entries.value.last().description)
+                monitor.record("APRS-IS","RX",wx.replace("0214","02-4"))
+                assertTrue(monitor.entries.value.last().invalid)
                 assertTrue(rf.invalid)
                 assertEquals("Invalid symbol table or overlay '>'",rf.issue)
             }

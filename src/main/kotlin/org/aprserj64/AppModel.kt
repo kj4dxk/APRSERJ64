@@ -117,7 +117,8 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             peerGroup.value=PeerGroup(config,directory.resolve("data/peer-"+config.name+"-"+config.call+".sqlite"))
         } catch(e:Exception){error.value="Unable to open independent group: "+e.javaClass.simpleName}
     }
-    init { account.value = settings.getProperty("callsign","");groups.activate(account.value);startPorts();imports.reload();satellites.reload();openPeerGroup() }
+    internal val fullFeed = FullFeedRecorder(directory)
+    init { fullFeed.configure(settings,demoMode); account.value = settings.getProperty("callsign","");groups.activate(account.value);startPorts();imports.reload();satellites.reload();openPeerGroup() }
     private fun startPorts() {
         chat?.close();chat=null
         beaconObserver?.cancel();broadcaster?.close();broadcaster=null
@@ -174,6 +175,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             settings.setProperty("latitude",latitude.toString()); settings.setProperty("longitude",longitude.toString())
             store.save()
             disconnect()
+            fullFeed.configure(settings)
             start(config)
             return true
         } catch (_: Exception) { error.value = "Check connection settings and that this folder is writable."; return false }
@@ -190,6 +192,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     }
     fun localDemo() {
         disconnect()
+        fullFeed.configure(settings,true)
         server = DemoServer()
         demo.value = true
         start(AprsIsConfig("N0CALL-12","12345","127.0.0.1",server!!.port,28.536725,-81.242932,application="APRSERJ64",applicationVersion=AppVersion.value))
@@ -275,6 +278,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
                 if(previousPorts!=ports && !demo.value) current.updatePorts(ports)
                 if(beaconChanged) startBeacons(current,account.value)
             }
+            fullFeed.configure(settings,demo.value)
             monitor.configure(settings,demo.value)
             weatherAlerts.configure(demo.value)
             activity.configure()
@@ -384,6 +388,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         }
     }
     override fun close() {
+        fullFeed.close()
         peerGroup.value?.close();peerGroup.value=null
         runBlocking {withTimeoutOrNull(3000) {runCatching {broadcaster?.beforeExit()}}}
         disconnect()

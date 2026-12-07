@@ -77,6 +77,7 @@ class SettingsStore(private val root: Path) {
         BeaconPreferences.loadFields(values,document,OperatingPreferences.fields)
         val legacyGpx=if(document==null) values.getProperty("logging.gpx")?.toBooleanStrictOrNull() else null
         BeaconPreferences.loadFields(values,document,FeaturePreferences.fields)
+        values.setProperty("logging.full_feed_mode",feedMode(document))
         if(legacyGpx!=null) values.setProperty("logging.gpx",legacyGpx.toString())
         FeaturePreferences.validate(values)
         OperatingPreferences.validate(values)

@@ -40,7 +40,7 @@ class RemainingFeaturesTest {
  @Test fun automaticTrackFilesAreValidAcrossRestart() {
   val dir=home();val p=SettingsStore(dir).values;p.setProperty("logging.csv","true");p.setProperty("logging.gpx","true")
   p.setProperty("logging.calls",encodedNames(listOf("OBJ<&")))
-  val now=System.currentTimeMillis();val station=AprsStation("OBJ<&",28.5,-81.2,'/','-',"",now)
+  val now=Instant.parse("2026-01-15T12:00:00Z").toEpochMilli();val station=AprsStation("OBJ<&",28.5,-81.2,'/','-',"",now)
   TrackLog(dir){p.getProperty(it)}.record(station)
   TrackLog(dir){p.getProperty(it)}.record(station.copy(latitude=28.51,heardAtMillis=now+1000))
   val files=Files.list(dir.resolve("logs/tracks")).use {it.toList()}

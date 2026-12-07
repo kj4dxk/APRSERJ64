@@ -266,6 +266,8 @@ shapefiles = []
 code_field = "UGC"
 
 [logging]
+full_feed_mode = "callsign default"
+full_feed_endpoint = "rotate.aprs.net:10152"
 csv = false
 gpx = true
 calls = []

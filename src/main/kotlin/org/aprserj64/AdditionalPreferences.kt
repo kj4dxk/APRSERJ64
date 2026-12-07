@@ -30,6 +30,8 @@ object AdditionalPreferences {
   BeaconField("telemetry.bits","Eight digital bits","00000000"),
   BeaconField("telemetry.bit_names","Eight digital channel names","[\"Bit1\",\"Bit2\",\"Bit3\",\"Bit4\",\"Bit5\",\"Bit6\",\"Bit7\",\"Bit8\"]",SettingKind.STRINGS),
   BeaconField("telemetry.title","Telemetry project title","Station telemetry"),
+  BeaconField("logging.full_feed_mode","Record the full APRS-IS feed to SQLite","callsign default",choices=listOf("callsign default","on","off")),
+  BeaconField("logging.full_feed_endpoint","Full-feed server and port","rotate.aprs.net:10152"),
   BeaconField("logging.csv","Automatically log tracks to CSV","false",SettingKind.BOOLEAN),
   BeaconField("logging.gpx","Automatically log tracks to GPX","true",SettingKind.BOOLEAN),
   BeaconField("logging.calls","Stations to log (empty: own callsign only; *: all stations)","[]",SettingKind.STRINGS),
@@ -43,6 +45,7 @@ object AdditionalPreferences {
   BeaconField("qru.interval_seconds","QRU advertisement interval (seconds)","1800",SettingKind.INTEGER)
  )
  fun validate(p:Properties) {
+  AprsEndpoint.parse(p.getProperty("logging.full_feed_endpoint"),10152)
   fun n(k:String)=p.getProperty(k).toInt()
   require(n("messaging.inactive_minutes") in 1..1440 && n("messaging.reply_minutes") in 1..1440)
   require(AprsMessages.validText("AA: "+p.getProperty("messaging.reply_text")))

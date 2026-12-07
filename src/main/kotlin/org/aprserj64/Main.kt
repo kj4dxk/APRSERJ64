@@ -70,6 +70,7 @@ private val Muted:Color @Composable get()=if(MaterialTheme.colors.isLight)Color(
 @OptIn(org.maplibre.compose.util.ExperimentalMaplibreComposeApi::class)
 fun main(args: Array<String>) {
     val home = PortableHome.resolve()
+    if ("--full-feed-worker" in args) { PortableHome.prepare(home); unattendedFeed(home); return }
     if("--probe" in args) System.setProperty("aprserj64.probe","true")
     val demoMode = "--demo" in args || System.getProperty("aprserj64.demo") == "true"
     fun loadModel():Result<AppModel> {

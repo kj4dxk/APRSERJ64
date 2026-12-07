@@ -16,13 +16,16 @@ internal static class Launcher {
             Directory.SetCurrentDirectory(root);
             foreach (string dir in new[] { "app", "data", "cache", "cache/tmp", "logs" })
                 Directory.CreateDirectory(Path.Combine(root, dir));
+            bool worker = Array.IndexOf(args, "--full-feed-worker") >= 0;
             FileStream instance;
-            try { instance = new FileStream(Path.Combine(root, "data", "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-            catch (IOException) { MessageBox.Show("APRSERJ64 is already running from this folder.", "APRSERJ64"); return 1; }
+            try { instance = new FileStream(Path.Combine(root, "data", worker ? "feed-worker.lock" : "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { if (worker) return 0; MessageBox.Show("APRSERJ64 is already running from this folder.", "APRSERJ64"); return 1; }
             using (instance) {
                 string engine = Path.Combine(root, "app", PayloadInfo.Id);
                 string marker = Path.Combine(engine, ".complete");
-                if (!File.Exists(marker)) {
+                using (var extraction = new System.Threading.Mutex(false, "Local\\APRSERJ64-Extract-" + PayloadInfo.Id)) {
+                try { extraction.WaitOne(); } catch (System.Threading.AbandonedMutexException) { }
+                try { if (!File.Exists(marker)) {
                     Directory.CreateDirectory(engine);
                     string prefix = Path.GetFullPath(engine) + Path.DirectorySeparatorChar;
                     using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
@@ -38,7 +41,8 @@ internal static class Launcher {
                     }
                     File.WriteAllText(marker, PayloadInfo.Id);
                 }
-                string logPath = Path.Combine(root, "logs", "APRSERJ64.log");
+                } finally { extraction.ReleaseMutex(); } }
+                string logPath = Path.Combine(root, "logs", worker ? "full-feed-worker.log" : "APRSERJ64.log");
                 if (File.Exists(logPath)) File.Copy(logPath, logPath + ".previous", true);
                 using (var log = new StreamWriter(logPath, false, Encoding.UTF8)) {
                     log.AutoFlush = true;
@@ -61,14 +65,14 @@ internal static class Launcher {
                         process.OutputDataReceived += (sender, e) => { if (e.Data != null) lock(log) log.WriteLine(e.Data); };
                         process.ErrorDataReceived += (sender, e) => { if (e.Data != null) lock(log) log.WriteLine(e.Data); };
                         process.Start(); process.BeginOutputReadLine(); process.BeginErrorReadLine(); process.WaitForExit();
-                        if (process.ExitCode != 0) MessageBox.Show("APRSERJ64 could not start. See logs\\APRSERJ64.log in this folder.", "APRSERJ64");
+                        if (!worker && process.ExitCode != 0) MessageBox.Show("APRSERJ64 could not start. See logs\\APRSERJ64.log in this folder.", "APRSERJ64");
                         return process.ExitCode;
                     }
                 }
             }
         } catch (Exception ex) {
             try { File.WriteAllText(Path.Combine(root, "logs", "startup-error.log"), ex.ToString()); } catch { }
-            MessageBox.Show("Unable to run APRSERJ64 in this folder. Choose a writable folder and try again.\n\n" + ex.Message, "APRSERJ64");
+            if (Array.IndexOf(args, "--full-feed-worker") < 0) MessageBox.Show("Unable to run APRSERJ64 in this folder. Choose a writable folder and try again.\n\n" + ex.Message, "APRSERJ64");
             return 1;
         }
     }
