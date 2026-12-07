@@ -14,7 +14,7 @@ import androidx.compose.ui.window.rememberDialogState
 import java.util.Properties
 import kotlinx.serialization.json.*
 
-@Composable fun PreferencesDialog(model: AppModel, initialSection:String="Position", requestId:Int=0,onNavigate:(String)->Unit={}, updateContent:@Composable ()->Unit={},onCheckUpdates:()->Unit={},isUpdating:Boolean=false, dismiss: ()->Unit) {
+@Composable fun PreferencesDialog(model: AppModel, initialSection:String="Position", requestId:Int=0,onNavigate:(String)->Unit={}, updateContent:@Composable ()->Unit={},onCheckUpdates:()->Unit={},isUpdating:Boolean=false, mapCenter:()->MapLocation?={null}, dismiss: ()->Unit) {
     val values=remember {mutableStateMapOf<String,String>().apply {model.settings.stringPropertyNames().forEach {put(it,model.settings.getProperty(it))}}}
     val objects=remember {mutableStateListOf<MutableMap<String,String>>().apply {
         model.entities.forEach {props -> add(mutableStateMapOf<String,String>().apply {props.stringPropertyNames().forEach {put(it,props.getProperty(it))}})}
@@ -74,13 +74,13 @@ import kotlinx.serialization.json.*
                         HelpText("Public OpenStreetMap is for normal interactive viewing. Do not use offline bulk downloads with that preset.")
                     }
                     if(selected=="Operating") {
-                        SettingField(BeaconField("radiusKm","APRS-IS radius (km)","100",SettingKind.INTEGER),values)
+                        SettingField(receiveRadiusField,values)
                         HelpText("Range uses the connection coordinates; moving follows your last APRS-IS position. Custom uses only your filter terms plus delivery to your callsign. Example: b/N1CALL d/RS0ISS*")
                     }
                     val section=selected.lowercase()
-                    if(selected=="Logging") HelpText("Full-feed archive: ${model.fullFeed.status.collectAsState().value}")
+                    if(selected=="Logging" || selected=="FullFeed") HelpText("Full-feed archive: ${model.fullFeed.status.collectAsState().value}")
                     if(selected=="Connectivity") NetworkPreferences(model,values)
-                    val schema=when(selected) {"Display","History","Offline","Weather","Groups","Kiosk","Alerts","Connectivity","Tactical","Messaging","Bulletins","Telemetry","Logging","Legacyweather","Qru","Queries","Satellites","Imports","Platforms","Weatherstation","Multitrack","Digital"->FeaturePreferences.fields;"Operating"->OperatingPreferences.fields;"Map","Services"->ServicePreferences.fields;"Radio"->PortPreferences.global;else->BeaconPreferences.fields}
+                    val schema=when(selected) {"Display","History","Offline","Weather","Groups","Kiosk","Alerts","Connectivity","Tactical","Messaging","Bulletins","Telemetry","Logging","FullFeed","Legacyweather","Qru","Queries","Satellites","Imports","Platforms","Weatherstation","Multitrack","Digital"->FeaturePreferences.fields;"Operating"->OperatingPreferences.fields;"Map","Services"->ServicePreferences.fields;"Radio"->PortPreferences.global;else->BeaconPreferences.fields}
                     if(selected=="Beacon") {
                         val mode=when {
                             values["beacon.time_only"]=="true" -> "time"
@@ -94,11 +94,15 @@ import kotlinx.serialization.json.*
                             values["beacon.smart"]=(it=="smart").toString()
                         }
                     }
-                    schema.filter {it.key.startsWith("$section.") || selected=="Beacon" && it.key.startsWith("odometer.")}
+                    schema.filter {selected=="FullFeed" && it.key.startsWith("logging.full_feed_") || it.key.startsWith("$section.") || selected=="Beacon" && it.key.startsWith("odometer.")}
                         .filter {it.key !in setOf("beacon.smart","beacon.time_only")}
                         .filter {field->NetworkResource.entries.none {it.key==field.key}}
                         .filter {selected!="Position" || positionFieldVisible(it.key,values["position.source"].orEmpty())}
                         .forEach {field -> SettingField(field,values)}
+                    if(selected=="FullFeed") {
+                        ArchiveMapControls(model,mapCenter)
+                        FullFeedStorage(model.directory)
+                    }
                     if(selected=="Beacon") {
                         Row {HelpTextButton(UiHelp.action("Report odometer"),onClick={model.reportOdometer()}) {HelpText("Report odometer")}; HelpTextButton(UiHelp.action("Report and reset"),onClick={model.reportOdometer(true)}) {HelpText("Report and reset")}}
                     }
@@ -156,14 +160,7 @@ import kotlinx.serialization.json.*
             HelpCheckbox(UiHelp.setting(field),value.toBoolean(),{values[field.key]=it.toString()}); HelpText(field.label,help=UiHelp.setting(field))
         }
         field.choices.isNotEmpty() -> {
-            ChoiceMenu(field.label,value,field.choices.map {it to when(field.key) {
-                "position.source"->positionSourceLabel(it)
-                "display.theme"->if(it=="system") "Follow operating system" else it.replaceFirstChar(Char::uppercaseChar)
-                "display.units"->it.replaceFirstChar(Char::uppercaseChar)
-                "weather.units"->weatherUnitLabel(it)
-                ServicePreferences.TILE_RESOLUTION_KEY->ServicePreferences.tileResolutionOptions.getValue(it)
-                else->it.ifBlank {"None"}
-            }},help=UiHelp.setting(field)) {values[field.key]=it}
+            ChoiceMenu(field.label,value,field.choices.map {it to settingChoiceLabel(field,it)},help=UiHelp.setting(field)) {values[field.key]=it}
             if(field.key=="beacon.status_tag") HelpField(UiHelp.field("Custom status tag"),value,{values[field.key]=it},label={HelpText("Custom status tag")},modifier=Modifier.fillMaxWidth(),fill=true)
         }
         field.kind==SettingKind.STRINGS -> {
@@ -180,6 +177,15 @@ import kotlinx.serialization.json.*
         }
         else -> HelpField(UiHelp.setting(field),value,{values[field.key]=it},label={HelpText(field.label)},modifier=Modifier.fillMaxWidth(),singleLine=true,fill=true)
     }
+}
+
+internal fun settingChoiceLabel(field:BeaconField,value:String):String = when(field.key) {
+    "position.source"->positionSourceLabel(value)
+    "display.theme"->if(value=="system") "Follow operating system" else value.replaceFirstChar(Char::uppercaseChar)
+    "display.units"->value.replaceFirstChar(Char::uppercaseChar)
+    "weather.units"->weatherUnitLabel(value)
+    ServicePreferences.TILE_RESOLUTION_KEY->ServicePreferences.tileResolutionOptions.getValue(value)
+    else->value.ifBlank {"None"}
 }
 
 private fun positionSourceLabel(source:String)=when(source) {

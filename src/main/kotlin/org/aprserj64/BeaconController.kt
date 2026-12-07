@@ -16,7 +16,7 @@ data class BeaconState(val enabled: Boolean = true, val source: String = "Fixed"
 class BeaconController(private val account: String, private val ports: RadioPorts,
     private val config: BeaconConfiguration, parent: CoroutineScope, initialDistanceMeters: Double,
     private val saveDistance: (Double)->Unit, private val journal:BeaconJournal?=null,
-    network: NetworkRoutes = NetworkRoutes(), private val recenter: (BeaconPosition)->Unit) : AutoCloseable {
+    network: NetworkRoutes = NetworkRoutes(), private val formatForActivity:(BeaconFormat,Long)->BeaconFormat = {format,_->format}, private val recenter: (BeaconPosition)->Unit) : AutoCloseable {
     private val scope=CoroutineScope(parent.coroutineContext+SupervisorJob(parent.coroutineContext[Job]))
     private val gps=if(config.text("position.source") !in listOf("fixed","port")) GpsReceiver(config,scope,network) else null
     val state=MutableStateFlow(BeaconState(config.bool("beacon.enabled"),if(config.text("position.source")=="fixed") "Fixed" else "GPS"))
@@ -54,6 +54,7 @@ class BeaconController(private val account: String, private val ports: RadioPort
             }
         }
     }
+    private fun stationFormat(now:Long) = formatForActivity(config.format,now)
     fun transmit() {manual.set(true)}
     var extraStatus:()->String? = {null}
     fun transmitStatus() {statusNow.set(true)}
@@ -95,9 +96,9 @@ class BeaconController(private val account: String, private val ports: RadioPort
         val blocks=buildList {
             if(!config.bool("beacon.enabled")) add("Turn on beaconing under Enables.")
             if(account.isBlank()) add("Set your station callsign under Connection.")
-            if(p?.current!=true) add(if(config.text("position.source")=="fixed") "Confirm your fixed position under Settings → My position." else "Check the GPS connection, fix age and accuracy.")
+            if(p?.current!=true) add(if(config.text("position.source")=="fixed") "Confirm your fixed position under Settings Ã¢â€ â€™ My position." else "Check the GPS connection, fix age and accuracy.")
             if(!verified) {
-                if(!internet && !rf) add("Enable an output under Settings → Beaconing.")
+                if(!internet && !rf) add("Enable an output under Settings Ã¢â€ â€™ Beaconing.")
                 if(internet) add("Connect to APRS-IS with a verified login.")
                 if(rf) add("Connect an RF port with transmit and beacon permissions.")
             }
@@ -114,7 +115,7 @@ class BeaconController(private val account: String, private val ports: RadioPort
         if(verified && p?.current==true) {
             if(odometerNow.get()) {
                 val km=(traveled/10).toInt()/100.0
-                if(send(BeaconPackets.position(account,p,config.format,"Odometer=${km}km","Odometer"),now,p,"Odometer")) {
+                if(send(BeaconPackets.position(account,p,stationFormat(now),"Odometer=${km}km","Odometer"),now,p,"Odometer")) {
                     odometerNow.set(false)
                     if(resetOdometer.getAndSet(false)) {policy.resetDistance();traveled=0.0;lastFix=p.fix;saveDistance(0.0)}
                     return
@@ -125,7 +126,7 @@ class BeaconController(private val account: String, private val ports: RadioPort
             if(decision!=null) {
                 val includeComment=config.bool("beacon.comment_enabled") && (force || lastComment==null || now-lastComment!!>=config.integer("beacon.comment_interval_seconds")*1000L)
                 val comment=if(includeComment && config.comments.isNotEmpty()) config.comments[commentIndex%config.comments.size] else ""
-                if(send(BeaconPackets.position(account,p,config.format,comment,decision.reason),now,p,decision.reason)) {
+                if(send(BeaconPackets.position(account,p,stationFormat(now),comment,decision.reason),now,p,decision.reason)) {
                     policy.sent(p,now);lastStationWrite=now;manual.set(false);reconnect=false;gpsEvent=null
                     runCatching {saveDistance(traveled)}
                     if(comment.isNotEmpty()) {lastComment=now;if(config.bool("beacon.rotate_comments")) commentIndex=(commentIndex+1)%config.comments.size}
@@ -174,7 +175,7 @@ class BeaconController(private val account: String, private val ports: RadioPort
         saveDistance(traveled)
         if(config.bool("beacon.enabled") && config.bool("odometer.report_on_exit") && ports.available()) {
             val now=System.currentTimeMillis(); val p=state.value.position?.takeIf {it.current} ?: return
-            ports.broadcast(BeaconPackets.position(account,p,config.format,"Odometer=${(traveled/10).toInt()/100.0}km","Exit"),config.bool("beacon.internet"),config.bool("beacon.radio"))
+            ports.broadcast(BeaconPackets.position(account,p,stationFormat(now),"Odometer=${(traveled/10).toInt()/100.0}km","Exit"),config.bool("beacon.internet"),config.bool("beacon.radio"))
         }
     }
     fun gpsSky()=gps?.sky?.value

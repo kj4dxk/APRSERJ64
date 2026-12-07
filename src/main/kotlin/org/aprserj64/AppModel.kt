@@ -12,6 +12,10 @@ import org.aprsfoundation.core.*
 class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     private val store = SettingsStore(directory)
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Default)
+    internal val chatDiscovery = ChatDiscovery()
+    @Volatile internal var lastOperatorInput = 0L
+    internal fun stationBeaconFormat(format:BeaconFormat,now:Long):BeaconFormat =
+        operatorBeaconFormat(format,settings.getProperty("beacon.operator_present").toBoolean(),lastOperatorInput,now)
     val database = ChatDatabase(directory.resolve("data/chats.sqlite"))
     val account = MutableStateFlow("")
     val state = MutableStateFlow(AprsConnectionState.STOPPED)
@@ -117,6 +121,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             peerGroup.value=PeerGroup(config,directory.resolve("data/peer-"+config.name+"-"+config.call+".sqlite"))
         } catch(e:Exception){error.value="Unable to open independent group: "+e.javaClass.simpleName}
     }
+    internal val archiveMap = ArchiveStationMap(directory,scope)
     internal val fullFeed = FullFeedRecorder(directory)
     init { fullFeed.configure(settings,demoMode); account.value = settings.getProperty("callsign","");groups.activate(account.value);startPorts();imports.reload();satellites.reload();openPeerGroup() }
     private fun startPorts() {
@@ -243,7 +248,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             val temp=Files.createTempFile(directory.resolve("data"),"odometer-",".tmp")
             try {Files.writeString(temp,meters.toString());Files.move(temp,odometer,StandardCopyOption.REPLACE_EXISTING)}
             finally {Files.deleteIfExists(temp)}
-        },BeaconJournal(directory.resolve("data/kills-$call")),network) {beaconCenter.value=it.fix}
+        },BeaconJournal(directory.resolve("data/kills-$call")),network,::stationBeaconFormat) {beaconCenter.value=it.fix}
         broadcaster=controller
         controller.extraStatus={if(settings.getProperty("tactical.dx_status").toBoolean()) tactical.summary() else null}
         beaconObserver=scope.launch {
@@ -301,6 +306,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         val packet=line.trimEnd('\r','\n');monitor.record(port,direction,packet)
         if(direction=="LOG") return
         if(direction=="RX" || port=="APRS-IS")scope.launch {radio?.publishServices(port,packet)}
+        if(!demo.value && (direction=="RX" || direction=="TX")) chatDiscovery.observe(packet,System.currentTimeMillis())
         automation.observe(direction,packet)
         groups.observe(account.value,direction,packet)
         if(direction=="RX" || port=="APRS-IS") archive.offer(packet,received=direction=="RX" && !demo.value)

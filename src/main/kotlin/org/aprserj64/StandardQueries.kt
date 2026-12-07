@@ -24,7 +24,7 @@ internal class StandardQueries(private val model:AppModel,private val scope:Coro
     val max=model.settings.getProperty("queries.maximum_results").toInt()
     val config=BeaconConfiguration(model.settings,model.entities)
     when(query) {
-     "?APRSP"->{val p=model.beaconState.value.position?.takeIf {it.current};if(p==null){if(!generic)reply("No current position")}else send(BeaconPackets.position(model.account.value,p,config.format))}
+     "?APRSP"->{val p=model.beaconState.value.position?.takeIf {it.current};if(p==null){if(!generic)reply("No current position")}else send(BeaconPackets.position(model.account.value,p,model.stationBeaconFormat(config.format,now)))}
      "?APRSS"->{send(BeaconPackets.status(model.account.value,model.settings.getProperty("status.text","APRSERJ64").ifBlank {"APRSERJ64"},now,model.settings.getProperty("status.timestamp").toBoolean()));reply("Ports: "+model.portStatuses.value.take(max).joinToString("; "){it.name+" "+it.detail}.ifBlank {"none"})}
      "?APRST","?PING?"->reply("Received via $port: "+line.substringBefore(':'))
      "?ABOUT","?APRSV","?VER"->reply("APRSERJ64 ${AppVersion.value}")

@@ -54,6 +54,7 @@ object BeaconPreferences {
         BeaconField("beacon.course_speed","Include course / speed","true",b),
         BeaconField("beacon.altitude","Include altitude","true",b),
         BeaconField("beacon.precision","Precision (0, 1, 2, 4; ambiguity -1 to -4)","0",i),
+        BeaconField("beacon.operator_present","Advertise operator presence on my position beacons","true",b),
         BeaconField("beacon.messaging","Advertise messaging capability","true",b),
         BeaconField("beacon.include_reason","Include transmission reason","false",b),
         BeaconField("beacon.status_tag","Mic-E status tag","",choices=listOf("","!OFF-DUTY!","!ENROUTE!","!INSERVICE!","!RETURNING!","!COMMITTED!","!SPECIAL!","!PRIORITY!","!EMERGENCY!")),

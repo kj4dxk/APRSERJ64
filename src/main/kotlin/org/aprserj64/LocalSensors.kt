@@ -61,7 +61,7 @@ object LocalSensors {
   val c=WxNow.weatherFields(weather)
   val position=model.beaconState.value.position?.takeIf {it.current}?:error("Weather needs a current position")
   val name=p.getProperty("weatherstation.object")
-  return if(name.isBlank())BeaconPackets.position(model.account.value,position,BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false),c)
-   else BeaconPackets.entity(model.account.value,name,false,true,position,BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false),c)
+  return if(name.isBlank())BeaconPackets.position(model.account.value,position,model.stationBeaconFormat(BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false,messaging=p.getProperty("beacon.messaging","true").toBoolean()),now),c)
+   else BeaconPackets.entity(model.account.value,name,false,true,position,model.stationBeaconFormat(BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false,messaging=p.getProperty("beacon.messaging","true").toBoolean()),now),c)
  }
 }

@@ -1,5 +1,7 @@
-2026.12.06.1916
+2026.12.06.2002
 
-Record the full APRS-IS feed to a local SQLite archive under Settings → Track logging. The archive preserves packet bytes, records connection sessions, and supports read-only queries while capture continues. Recording defaults on for KJ4DXK and its SSIDs and off for other stations. Explicit on and off choices are preserved.
+Open Messages → Inbox → Find operators to find stations advertising operator presence or messaging capability, and stations heard replying to the original sender within 15 minutes. Select a callsign to open its chat.
 
-Packet Monitor recognizes valid Ultimeter weather reports. The shared GPS decoder accepts TinyTrack comments after a verified NMEA checksum. Replaying 90,133 archived packets cleared 13 incorrect weather flags and recovered two GPS positions.
+Operator-presence advertising defaults on for every callsign. After keyboard or mouse activity in APRSERJ64, station beacons carry the O overlay for 15 minutes. Subsequent beacons use the configured symbol. Messaging capability is advertised by default, including in Mic-E. Existing saved preferences are honored.
+
+In Settings, search for “full feed” to see archive size, growth estimates, and database query instructions. Show archived stations around the current map center or choose Everything for worldwide coverage. Reducing the radius removes archive markers outside it. Settings search also recognizes additional terms across categories.
