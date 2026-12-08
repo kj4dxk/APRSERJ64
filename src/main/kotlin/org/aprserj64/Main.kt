@@ -531,6 +531,7 @@ private fun MapRasterLayer(id:String,url:String,settings:java.util.Properties,ki
 }
 
 internal data class StationMapRequest(val call:String,val action:String,val id:Int,val location:MapLocation?=null)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,openLocation:()->Unit,onDetail:(String,String)->Unit,select: (String)->Unit) {
     val importedPoints by model.imports.content.collectAsState()
     val orbitPoints by model.satellites.positions.collectAsState()
@@ -751,7 +752,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {
-            Row {
+            FlowRow {
                 ActionIcon(AppIcons.Add,"Zoom in") {scope.launch {moveMap(CameraUpdate(zoom=(state.cameraPosition.zoom+1).coerceAtMost(viewSettings.getProperty("map.maximum_zoom").toDouble())))}}
                 ActionIcon(AppIcons.Remove,"Zoom out") {scope.launch {moveMap(CameraUpdate(zoom=(state.cameraPosition.zoom-1).coerceAtLeast(viewSettings.getProperty("map.minimum_zoom").toDouble())))}}
                 HelpTextButton(UiHelp.action("Home"),onClick={scope.launch {moveMap(CameraUpdate(center=initial,bearing=0.0,pitch=0.0))}}){HelpText("Home")}
