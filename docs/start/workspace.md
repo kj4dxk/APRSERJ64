@@ -1,6 +1,6 @@
 # Learn the main window
 
-The main window has three operating areas: the station list on the left, the map in the center, and chats on the right.
+The main window has three operating areas: the station list on the left, the map in the center, and chats or operating tools on the right.
 
 ## Main toolbar
 
@@ -23,6 +23,8 @@ Use **Hide ribbon** to give the map more room. **Connection**, **Find station**,
 | Search → Practice with local demo | Explore stations and messaging without sending to public APRS or RF |
 | Search → Disconnect APRS-IS / Stop practice | Stop the current IS/demo connection |
 | Help → About & license | Version, source and license information |
+
+Station details, weather, telemetry, tracks and the packet monitor open beside the map. Use the tool selector or **Find a tool** to change tools. **Close** restores the saved Messages visibility. Long content scrolls within the panel; its heading stays visible. Independent tracking maps remain separate windows.
 
 Settings and Tools group everyday tasks first. Use **Find a section** for terms such as GPS, map, messages, GPX or digital. Former section names also work in search. Select a result to open it; filtering the navigation does not discard your edits. Settings changes require **Save**.
 

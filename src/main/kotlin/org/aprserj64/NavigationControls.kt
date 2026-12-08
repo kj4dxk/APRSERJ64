@@ -21,18 +21,8 @@ import androidx.compose.ui.unit.sp
  }
 }
 
-@Composable internal fun ChoiceMenu(label:String,value:String,choices:List<Pair<String,String>>,modifier:Modifier=Modifier,help:String=UiHelp.field(label),onSelect:(String)->Unit) {
- var expanded by remember {mutableStateOf(false)}
- Box(modifier) {
-  HelpOutlinedButton(help,onClick={expanded=true},modifier=Modifier.fillMaxWidth(),fill=true) {
-   Column(Modifier.weight(1f)) {HelpText(label,fontSize=10.sp,color=MaterialTheme.colors.onSurface.copy(alpha=.65f));HelpText(choices.firstOrNull {it.first==value}?.second?:value,fontSize=13.sp)}
-   Icon(AppIcons.ArrowDropDown,contentDescription=null)
-  }
-  DropdownMenu(expanded=expanded,onDismissRequest={expanded=false},modifier=Modifier.heightIn(max=380.dp)) {
-   choices.forEach {(key,title)->HelpMenuItem("Choose $title for ${label.lowercase()}. $help",onClick={onSelect(key);expanded=false}) {HelpText(title,fontWeight=if(key==value)FontWeight.Bold else FontWeight.Normal)}}
-  }
- }
-}
+@Composable internal fun ChoiceMenu(label:String,value:String,choices:List<Pair<String,String>>,modifier:Modifier=Modifier,help:String=UiHelp.field(label),onSelect:(String)->Unit) =
+ org.aprserjui.ChoiceMenu(label,value,choices,modifier,help,onSelect)
 
 internal data class NavigationSection(val id:String,val title:String,val group:String,val keywords:String="")
 private val fullFeedAliases=setOf("full feed","full-feed","is","aprs-is","aprs is","database","db","sqlite")

@@ -1,3 +1,9 @@
+2026.12.07.2132
+
+- Dock station details, weather, telemetry, track exports/history, location search, imported-point details and packet monitoring beside the map. Keep Close visible and restore the saved Messages pane when a tool closes.
+- Share information/update ribbons, error presentation, theme colors, help/settings controls, choice menus and exclusive sidebar state through APRSERJui 0.2.0. Platform map hosts, update execution and APRS processing remain in their applications/core.
+- Keep independent tracking maps available, with location search and point details inside their own sidebars.
+
 2026.12.06.2334 (development)
 
 - Use APRSERJui for ribbon presentation, sidebar frames and scrollable forms; APRSERJX consumes the same implementation. Keep platform map hosts, device access and updater execution separate.

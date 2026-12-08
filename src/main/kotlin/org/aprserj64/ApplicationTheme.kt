@@ -11,11 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 
-internal fun useLightTheme(preference: String?, systemDark: Boolean): Boolean = when (preference) {
-    "light" -> true
-    "dark" -> false
-    else -> !systemDark
-}
+internal fun useLightTheme(preference:String?,systemDark:Boolean)=org.aprserjui.useLightTheme(preference,systemDark)
 
 @Composable
 internal fun applicationColors(model: AppModel): Colors {
@@ -27,10 +23,5 @@ internal fun applicationColors(model: AppModel): Colors {
 /** Also used before a profile can be loaded, so recovery follows the OS. */
 @Composable
 internal fun applicationColors(preference: String?): Colors {
-    return if (useLightTheme(preference, isSystemInDarkTheme())) {
-        lightColors(primary = Color(0xFF006349), secondary = Color(0xFF006C76), surface = Color(0xFFF1F6F5))
-    } else {
-        darkColors(primary = Color(0xFF72E4C3), secondary = Color(0xFF80D4DB),
-            background = Color(0xFF0E1B22), surface = Color(0xFF15252D))
-    }
+    return org.aprserjui.desktopColors(preference,isSystemInDarkTheme())
 }

@@ -28,6 +28,8 @@ class PortDiagnosticsTest {
             monitor.record("Test port","LOG","Opening COM12:57600")
             val entry=monitor.entries.value.single()
             assertFalse(entry.invalid)
+            assertTrue(PacketStream("Test port","ALL").matches(entry))
+            assertFalse(PacketStream("Other port","ALL").matches(entry))
             assertEquals("Test port connection log",PacketStream("Test port","LOG").title)
             assertTrue(Files.readString(monitor.export(listOf(entry))).startsWith("# "))
         }

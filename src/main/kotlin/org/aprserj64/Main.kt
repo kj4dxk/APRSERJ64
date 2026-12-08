@@ -6,6 +6,9 @@ import org.aprserjui.RibbonCommands
 import org.aprserjui.RibbonCommand as Command
 import org.aprserjui.RibbonCommandGroup as CommandGroup
 import org.aprserjui.SidebarPanel
+import org.aprserjui.DockState
+import org.aprserjui.InformationRibbon
+import org.aprserjui.InformationTone
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -122,6 +125,12 @@ fun main(args: Array<String>) {
 }
 
 @Composable private fun App(model: AppModel, closeForUpdate:()->Unit) {
+    val dock=remember {DockState<String>()}
+    var locationPanel by dock.flag("Location")
+    var historyPanel by dock.flag("History")
+    var detailsPanel by dock.flag("Details")
+    var mapDetail by remember {mutableStateOf<Pair<String,String>?>(null)}
+    val locationDraft=remember {LocationSearchDraft()}
     DisposableEffect(model) {
         val toolkit=java.awt.Toolkit.getDefaultToolkit()
         val listener=java.awt.event.AWTEventListener { event ->
@@ -170,7 +179,7 @@ fun main(args: Array<String>) {
         selected=call
         if (!demo && mainFollow && call.orEmpty()!=savedTarget) model.updateFeature("display.follow_call",call.orEmpty())
     }
-    var tools by remember {mutableStateOf(false)}
+    var tools by dock.flag("Tools")
     var offlineChooser by remember {mutableStateOf(false)}
     val mainMapCamera=remember {mutableStateOf<CameraPosition?>(null)}
     var toolPage by remember {mutableStateOf("Station")}
@@ -186,9 +195,10 @@ fun main(args: Array<String>) {
     val chatDrafts=remember {mutableStateMapOf<Pair<String,String?>,String>()}
     var messageGroup by remember(account,demo){mutableStateOf<MessageGroup?>(null)}
     var hotgStatus by remember(account,demo){mutableStateOf("")}
-    val showChat=remember(settingsRevision){model.settings.getProperty("display.chat_visible","true").toBoolean()}
+    val showChat=model.settings.getProperty("display.chat_visible","true").toBoolean() && !dock.isOpen
     var listMenu by remember {mutableStateOf(false)}
     fun showMessages(group:MessageGroup?=null) {
+        dock.close()
         messageGroup=group
         focusChat++
         if(!showChat) saveFlag("display.chat_visible",true)
@@ -226,8 +236,9 @@ fun main(args: Array<String>) {
     var preferencesPage by remember {mutableStateOf("Position")}
     var preferencesRequest by remember {mutableStateOf(0)}
     var menuQuery by remember {mutableStateOf("")}
-    var packetMonitor by remember {mutableStateOf(false)}
-    val packetStreams=remember {mutableStateListOf<PacketStream>()}
+    var packetMonitor by dock.flag("Packets")
+    var selectedPacketStream by remember {mutableStateOf<PacketStream?>(null)}
+    fun openPacketStream(stream:PacketStream?) {selectedPacketStream=stream;packetMonitor=true}
     var portWorkspace by remember {mutableStateOf(false)}
     fun checkUpdates() {
         if(checking)return
@@ -263,7 +274,7 @@ fun main(args: Array<String>) {
             destination.startsWith("tools:")->openTool(destination.substringAfter(':'))
             destination=="action:connection"->settings=true
             destination=="action:ports"->portWorkspace=true
-            destination=="action:packets"->packetMonitor=true
+            destination=="action:packets"->openPacketStream(null)
             destination=="action:update"->checkUpdates()
             destination=="action:about"->about=true
             destination=="action:alltools"->openTool("Station")
@@ -285,15 +296,9 @@ fun main(args: Array<String>) {
             add(ContextMenuItem("Message "+call){selectStation(call);showMessages()})
             add(ContextMenuItem("Station details"){selectStation(call);openTool("Station")})
             add(ContextMenuItem("Locate on map"){mapAction("locate")})
-            add(ContextMenuItem("Track history"){historyCall=call})
+            add(ContextMenuItem("Track history"){historyCall=call;historyPanel=true})
             add(ContextMenuItem("Copy callsign"){java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(call),null)})
         }
-    }
-    historyCall?.let {call->
-        val points by produceState(emptyList<AprsFix>(),call){value=model.archive.track(call)}
-        AlertDialog(onDismissRequest={historyCall=null},title={HelpText(call+" track history")},text={
-            LazyColumn(Modifier.heightIn(max=400.dp)){if(points.isEmpty())item {HelpText("No recorded positions")};items(points){fix->HelpText(Instant.ofEpochMilli(fix.timeMillis).toString()+" · "+fix.latitude+", "+fix.longitude)}}
-        },confirmButton={Command("Close"){historyCall=null}})
     }
     var rows by remember { mutableStateOf<List<ChatRow>>(emptyList()) }
     LaunchedEffect(account,revision,selected,showChat) {
@@ -331,7 +336,7 @@ fun main(args: Array<String>) {
                     HelpMenuItem(UiHelp.action("All tools…"),onClick={appMenu=false;openTool("Station")}) {HelpText("All tools…")}
                     Divider()
                     HelpMenuItem(UiHelp.action("Radio & GPS ports…"),onClick={appMenu=false;portWorkspace=true}) {HelpText("Radio & GPS ports…")}
-                    HelpMenuItem(UiHelp.action("Packet monitor…"),onClick={appMenu=false;packetMonitor=true}) {HelpText("Packet monitor…")}
+                    HelpMenuItem(UiHelp.action("Packet monitor…"),onClick={appMenu=false;openPacketStream(null)}) {HelpText("Packet monitor…")}
                     Divider()
                     if(connection==AprsConnectionState.STOPPED) HelpMenuItem(UiHelp.action("Practice with local demo"),onClick={appMenu=false;model.localDemo()}) {HelpText("Practice with local demo")}
                     else HelpMenuItem(UiHelp.action(if(demo) "Stop practice" else "Disconnect APRS-IS"),onClick={appMenu=false;model.disconnect(remember=!demo)}) {HelpText(if(demo) "Stop practice" else "Disconnect APRS-IS")}
@@ -358,7 +363,7 @@ fun main(args: Array<String>) {
                             }
                             Command("Manage ports…",icon=AppIcons.Settings){portWorkspace=true}
                         }
-                        CommandGroup("Diagnostics"){Command("Packet monitor…",icon=AppIcons.Search){packetMonitor=true}}
+                        CommandGroup("Diagnostics"){Command("Packet monitor…",icon=AppIcons.Search){openPacketStream(null)}}
                     }
                     "Messages" -> {
                         CommandGroup("Conversation"){
@@ -413,7 +418,7 @@ fun main(args: Array<String>) {
                 }
         }
         updateContent()
-        if(error.isNotBlank()) HelpText(error,Modifier.fillMaxWidth().background(MaterialTheme.colors.error.copy(alpha=0.18f)).padding(10.dp))
+        if(error.isNotBlank()) InformationRibbon(error,tone=InformationTone.ERROR){Command("Dismiss"){model.error.value=""}}
         if(setupIssue!=null) Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
             HelpText(setupIssue!!,Modifier.weight(1f),fontSize=12.sp)
             HelpTextButton("Open your callsign and passcode settings.",onClick={settings=true}) {HelpText("Fix sign-in")}
@@ -466,7 +471,7 @@ fun main(args: Array<String>) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 if(!showChat || !showStations) Row {
                     if(!showStations) Command("Show stations list"){saveFlag("display.stations_visible",true)}
-                    if(!showChat) Command("Show messages ("+rows.count {it.unread}+")"){saveFlag("display.chat_visible",true)}
+                    if(!showChat) Command("Show messages ("+rows.count {it.unread}+")"){showMessages()}
                 }
                 val mapStations = (localStations + filtered + listOfNotNull(stations.firstOrNull { mainFollow && it.callsign==selected })).distinctBy { it.callsign }
                 if(mainFollow && selected!=null && mapStations.none {it.callsign==selected}) HelpText("Waiting for a position from "+selected)
@@ -483,21 +488,26 @@ fun main(args: Array<String>) {
                     val points=remember(mapStations,visibleArchive) {
                         if(visibleArchive.isEmpty()) mapStations else (mapStations+visibleArchive).distinctBy {it.callsign}
                     }
-                    key(mapConfigurationKey(model)) {MapPanel(points,selected,model,beaconCenter,Modifier.fillMaxSize(),stationMenu=::stationMenu,request=mapRequest,onCamera={mainMapCamera.value=it}) { selectStation(it) }}
+                    key(mapConfigurationKey(model)) {MapPanel(points,selected,model,beaconCenter,Modifier.fillMaxSize(),stationMenu=::stationMenu,openLocation={locationPanel=true},onDetail={title,text->mapDetail=title to text;detailsPanel=true},request=mapRequest,onCamera={mainMapCamera.value=it}) { selectStation(it);openTool("Station") }}
                 }
             }
-            if(showChat) ChatPanel(account,selected,::selectStation,rows,model,Modifier.width((model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700).dp).fillMaxHeight(),focusChat,::stationMenu,{saveFlag("display.chat_visible",false)},messageGroup,{messageGroup=it},hotgStatus,chatDrafts)
+            val sideWidth=(model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700)
+            val sideModifier=Modifier.width((if(tools || packetMonitor) sideWidth.coerceAtLeast(420) else sideWidth).dp).fillMaxHeight()
+            if(true && dock.isOpen) when(dock.active) {
+                "Tools"->OperatingToolsPanel(model,selected,sideModifier,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}){tools=false}
+                "Packets"->PacketMonitorPanel(model,sideModifier,selectedPacketStream,openStream={selectedPacketStream=it}){packetMonitor=false}
+                "Location"->LocationSearchPanel(model,sideModifier,locationDraft,{mainMapCamera.value?.center?.let {MapLocation(it.latitude,it.longitude)}},
+                    {point->mapRequest=StationMapRequest("","coordinates",(mapRequest?.id ?: 0)+1,point)}){locationPanel=false}
+                "History"->TrackHistoryPanel(model,historyCall.orEmpty(),sideModifier){historyPanel=false}
+                "Details"->mapDetail?.let {MapDetailPanel(it,sideModifier){detailsPanel=false}}
+            }
+            else if(showChat) ChatPanel(account,selected,::selectStation,rows,model,Modifier.width((model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700).dp).fillMaxHeight(),focusChat,::stationMenu,{saveFlag("display.chat_visible",false)},messageGroup,{messageGroup=it},hotgStatus,chatDrafts)
         }
     }
     tracking.toList().forEach {call->key(call) {TrackingWindow(model,call,::stationMenu) {tracking.remove(call)}}}
     if(offlineChooser) OfflineAreaChooser(model,remember {mainMapCamera.value},openSettings={offlineChooser=false;openTool("Offline")},openLimits={navigate("settings:Offline")}) {offlineChooser=false}
-    if(tools) OperatingToolsWindow(model,selected,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}) {tools=false}
     if(settings) ConnectionDialog(model) {settings=false}
     if(preferences) PreferencesDialog(model,preferencesPage,preferencesRequest,onNavigate=::navigate,updateContent=updateContent,onCheckUpdates=::checkUpdates,isUpdating=checking,mapCenter={mainMapCamera.value?.center?.let {MapLocation(it.latitude,it.longitude)}}) {preferences=false}
-    if(packetMonitor) PacketMonitorWindow(model,openStream={if(it !in packetStreams) packetStreams.add(it)}) {packetMonitor=false}
-    packetStreams.toList().forEachIndexed {index,stream->key(stream) {
-        PacketMonitorWindow(model,stream,offset=(index%8+1)*24) {packetStreams.remove(stream)}
-    }}
     if(portWorkspace) PortWorkspaceWindow(model) {portWorkspace=false}
     if(about) AboutWindow(model,checking,updateContent,::checkUpdates) {about=false}
 }
@@ -520,13 +530,12 @@ private fun MapRasterLayer(id:String,url:String,settings:java.util.Properties,ki
     RasterLayer(id=id,source=source,opacity=const(settings.getProperty("map.${kind}_opacity").toFloat()))
 }
 
-internal data class StationMapRequest(val call:String,val action:String,val id:Int)
-@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,select: (String)->Unit) {
+internal data class StationMapRequest(val call:String,val action:String,val id:Int,val location:MapLocation?=null)
+@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,openLocation:()->Unit,onDetail:(String,String)->Unit,select: (String)->Unit) {
     val importedPoints by model.imports.content.collectAsState()
     val orbitPoints by model.satellites.positions.collectAsState()
     val extraPoints=importedPoints.waypoints.map {AprsStation(it.name.take(9),it.fix.latitude,it.fix.longitude,'/','/',it.name,System.currentTimeMillis())}+orbitPoints.map {AprsStation(it.name.take(9),it.latitude,it.longitude,'/','S',it.name,System.currentTimeMillis())}
-    var chosenPoint by remember {mutableStateOf<AprsStation?>(null)}
-    fun selectPoint(call:String){if(stations.any {it.callsign==call})select(call) else chosenPoint=extraPoints.firstOrNull {it.callsign==call}}
+    fun selectPoint(call:String){if(stations.any {it.callsign==call})select(call) else extraPoints.firstOrNull {it.callsign==call}?.let {onDetail(it.comment.ifBlank {it.callsign},"${it.latitude}, ${it.longitude}")}}
     val data = remember(stations,extraPoints) { GeoJsonData.JsonString(stationJson(stations+extraPoints)) }
     val preferencesRevision by model.settingsRevision.collectAsState()
     val density = LocalDensity.current.density
@@ -560,7 +569,6 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     val warnings=webWarnings+legacyWarnings
     val weather by model.archive.weather.collectAsState()
     var clock by remember {mutableStateOf(System.currentTimeMillis())}
-    var chosenAlert by remember {mutableStateOf<WeatherAlert?>(null)}
     LaunchedEffect(Unit) {while(true) {delay(5000);clock=System.currentTimeMillis()}}
     // The timer triggers expiry updates, but newly received packets can be newer
     // than its last tick. Use the current time when recalculating their age.
@@ -583,10 +591,6 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             model.savePreferences(edited,model.entities)
         }
     }
-    var locationInput by remember {mutableStateOf("")}
-    var coordinateReference by remember {mutableStateOf<MapLocation?>(null)}
-    val locationResult=remember(locationInput,coordinateReference) {CoordinateInput.parse(locationInput,coordinateReference)}
-    var showCoordinates by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     LaunchedEffect(selected,historyRevision) {trail=selected?.let {model.archive.track(it)} ?: emptyList()}
 
@@ -620,7 +624,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             val localSource=rememberGeoJsonSource(GeoJsonData.JsonString(local.lines))
             LineLayer(id="local-osm",source=localSource,color=const(Color(0xFF476976)),width=const(1.6.dp))
         }
-        TacticalLayers(geometry) {chosenAlert=it}
+        TacticalLayers(geometry) {onDetail("${it.severity}: ${it.event}",it.headline+"\n"+it.description+"\nExpires ${it.expires}")}
         if(viewSettings.getProperty("display.trails").toBoolean() && trail.size>1) {
             val trailSource=rememberGeoJsonSource(GeoJsonData.JsonString(trailJson(trail)))
             LineLayer(id="station-trail",source=trailSource,color=const(Color(0xFFB33E20)),width=const(3.dp))
@@ -656,6 +660,11 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     val mapReady=simpleMap || software || state.style.loadState == StyleLoadState.Ready
     LaunchedEffect(request,mapReady){
         if(request!=null && mapReady){
+            if(request.location!=null) {
+                if(follow)setMapFollow(false)
+                moveMap(CameraUpdate(center=Position(request.location.longitude,request.location.latitude),bearing=0.0,pitch=0.0))
+                return@LaunchedEffect
+            }
             if(request.action!="locate"){
                 setMapFollow(request.action=="follow")
             }
@@ -708,12 +717,6 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     val followed=stations.firstOrNull {it.callsign==selected}
-    chosenPoint?.let {point->AlertDialog(onDismissRequest={chosenPoint=null},title={HelpText(point.comment)},text={HelpText("${point.latitude}, ${point.longitude}")},confirmButton={HelpTextButton(UiHelp.action("Close"),onClick={chosenPoint=null}){HelpText("Close")}})}
-    chosenAlert?.let {alert->AlertDialog(onDismissRequest={chosenAlert=null},title={HelpText("${alert.severity}: ${alert.event}")},
-        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {HelpText(alert.headline);HelpText(alert.description);HelpText("Expires ${alert.expires}")}},
-        confirmButton={HelpTextButton(UiHelp.action("Close"),onClick={chosenAlert=null}) {HelpText("Close")}})}
-    LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
-    LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
     fun stationAt(location:Position):AprsStation? {
         val camera=state.cameraPosition
         val width=dimensions.width/density.toDouble();val height=dimensions.height/density.toDouble()
@@ -758,20 +761,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                     val edited=java.util.Properties().apply {putAll(model.settings);setProperty("map.basic_renderer",next.toString())}
                     if(model.savePreferences(edited,model.entities)) simpleMap=next
                 }) {HelpText(if(simpleMap) "Full map" else "Basic map")}
-                ActionIcon(AppIcons.Search,"Go to coordinates") {showCoordinates=!showCoordinates}
-            }
-            if(showCoordinates) Column(Modifier.width(400.dp)) {
-                val requests=remember {kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity=1)}
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    HelpField(UiHelp.field("Location"),locationInput,{locationInput=it;coordinateReference=MapLocation(state.cameraPosition.center.latitude,state.cameraPosition.center.longitude)},Modifier.weight(1f).submitPlaceOnEnter(requests,locationResult.location==null && locationInput.isNotBlank()),label={HelpText("Location")},placeholder={HelpText("Place, coordinates, map link or Plus Code")},singleLine=true,isError=locationInput.isNotBlank() && locationResult.location==null,fill=true)
-                    HelpTextButton(UiHelp.action("Go"),onClick={locationResult.location?.let {p->if(follow)setMapFollow(false);scope.launch {moveMap(CameraUpdate(center=Position(p.longitude,p.latitude),bearing=0.0,pitch=0.0))}}},enabled=locationResult.location!=null){HelpText("Go")}
-                }
-                if(locationInput.isNotBlank()) {
-                    if(locationResult.location==null) PlaceSearch(locationInput,requests) { point -> locationInput=point.latitude.toString()+", "+point.longitude }
-                    locationResult.location?.let {HelpText("Go to ${it.display()}",fontSize=12.sp,color=Accent)}
-                    if(locationResult.explanation.isNotBlank()) HelpText(locationResult.explanation,fontSize=11.sp,color=Muted)
-                    if(locationResult.error.isNotBlank()) HelpText(locationResult.error,fontSize=11.sp,color=MaterialTheme.colors.error)
-                }
+                ActionIcon(AppIcons.Search,"Go to coordinates") {openLocation()}
             }
             if(followed!=null) HelpText(navigationSummary(model,followed),fontSize=11.sp)
         }

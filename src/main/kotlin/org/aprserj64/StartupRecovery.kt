@@ -38,8 +38,7 @@ internal fun startupFailureMessage(error:Throwable):String {
                 HelpTextButton("Close APRSERJ64",onClick=onClose){HelpText("Close")}
             }
         }
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colors.error.copy(alpha=.12f)).padding(16.dp)) {
-            HelpText(startupFailureMessage(error))
+        org.aprserjui.InformationRibbon(startupFailureMessage(error),tone=org.aprserjui.InformationTone.ERROR) {
             if(folderError)HelpText("Unable to open the folder. Its location is shown below.")
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {

@@ -21,7 +21,7 @@ import java.util.Locale
  val units=DisplayUnits.from(preferences)
  val weather by model.archive.weather.collectAsState()
  val scope=rememberCoroutineScope()
- var call by remember {mutableStateOf(selected.orEmpty())}
+ var call by remember(selected) {mutableStateOf(selected.orEmpty())}
  var feedback by remember {mutableStateOf("")}
  val station=stations.firstOrNull {it.callsign==call}
  fun save(key:String,value:String) {feedback=if(model.updateFeature(key,value)) "Saved" else "Unable to save; check values"}

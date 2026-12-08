@@ -1,8 +1,9 @@
 # Shared desktop UI
 
 APRSERJX and APRSERJ64 consume the same pinned APRSERJui module from
-`shared/APRSERJui`. It owns the ribbon presentation, sidebar frame and scrollable
-forms. Each application supplies content, actions and its current Material theme.
+`shared/APRSERJui`. It owns ribbon presentation, sidebar frames and exclusive panel state, scrollable
+forms, information/update ribbons, help/settings controls, choice menus and the
+desktop palette. Each app supplies values, actions, theme choices and OS theme state.
 This keeps ribbon dimensions and desktop presentation changes together.
 
 The APRS core remains independent of Compose and desktop UI. Android and iOS
@@ -10,8 +11,10 @@ continue using their own interfaces. Map rendering hosts, OS integration, device
 access and updater execution stay in the appropriate application.
 
 Sources is docked beside the Linux map and uses the same panel frame as Messages.
-Station details, weather, telemetry, track history, map location search and the
-packet monitor are candidates for subsequent panels. Keep deliberately independent
+Station details, weather, telemetry, track exports/history, map location search,
+imported-point details and packet monitoring also occupy the right sidebar. Only
+one auxiliary panel is open at a time. Closing it restores the saved Messages
+visibility. The location-search draft survives panel switching. Keep deliberately independent
 tracking maps available as separate windows. Wide settings/port editors need a
 resizable workspace and draft-preserving navigation before they move into a dock.
 

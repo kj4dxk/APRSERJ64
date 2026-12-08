@@ -15,8 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.aprsfoundation.core.*
 import java.time.Instant
+import org.aprserjui.SidebarPanel
 
-@Composable fun OperatingToolsWindow(model:AppModel,selected:String?,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},chooseMapArea:()->Unit,dismiss:()->Unit) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun OperatingToolsPanel(model:AppModel,selected:String?,modifier:Modifier=Modifier,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},chooseMapArea:()->Unit,dismiss:()->Unit) {
  val scope=rememberCoroutineScope()
  val weather by model.archive.weather.collectAsState()
  val telemetry by model.archive.telemetry.collectAsState()
@@ -36,7 +38,7 @@ import java.time.Instant
  val dropped by model.archive.dropped.collectAsState()
  var tab by remember {mutableStateOf(initialTab)}
  var result by remember {mutableStateOf("")}
- var call by remember {mutableStateOf(selected.orEmpty())}
+ var call by remember(selected) {mutableStateOf(selected.orEmpty())}
  var channel by remember {mutableStateOf(0)}
  var group by remember {mutableStateOf("")}
  var message by remember {mutableStateOf("")}
@@ -52,15 +54,19 @@ import java.time.Instant
  var zoomMin by remember {mutableStateOf("10")};var zoomMax by remember {mutableStateOf("13")}
  var plan by remember {mutableStateOf<List<TileBand>>(emptyList())}
  fun send(peer:String,text:String){scope.launch {result=runCatching {model.send(peer,text);"Queued to $peer; see Messages for delivery"}.getOrElse {"Unable to queue: check callsigns and message length"}}}
- val bounds=remember {windowBounds(1100,800)}
- Window(icon=AppIcon.window,onCloseRequest=dismiss,title="Tools",state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
-  LaunchedEffect(initialTab,requestId) {tab=initialTab;result="";window.toFront();window.requestFocus()}
-  MaterialTheme(colors=MaterialTheme.colors) {Surface {Column(Modifier.fillMaxSize().padding(18.dp)) {
-   Row(Modifier.weight(1f)) {
-    SectionNavigator(toolSections,tab,Modifier.width(230.dp).fillMaxHeight(),model.settings.getProperty("callsign",""),onNavigate={if(it.startsWith("tools:")) {tab=it.substringAfter(':');result=""} else onNavigate(it)}) {tab=it;result=""}
-    Divider(Modifier.fillMaxHeight().width(1.dp))
-    Column(Modifier.weight(1f).padding(start=18.dp)) {
-     HelpText(toolSections.first {it.id==tab}.title,style=MaterialTheme.typography.h5)
+ LaunchedEffect(initialTab,requestId){tab=initialTab;result=""}
+ var toolQuery by remember {mutableStateOf("")}
+ SidebarPanel(toolSections.firstOrNull {it.id==tab}?.title ?: "Tools",modifier,onClose=dismiss) {
+  HelpField("Search settings and tools",toolQuery,{toolQuery=it},label={HelpText("Find a tool")},singleLine=true,modifier=Modifier.fillMaxWidth(),fill=true)
+  if(toolQuery.isNotBlank()) Column(Modifier.heightIn(max=180.dp).verticalScroll(rememberScrollState())) {
+   navigationResults(toolQuery,model.settings.getProperty("callsign","")).forEach {entry->
+    HelpTextButton(UiHelp.section(entry.title,entry.keywords),onClick={
+     if(entry.id.startsWith("tools:")){tab=entry.id.substringAfter(':');result=""}else onNavigate(entry.id)
+     toolQuery=""
+    }){HelpText(entry.title)}
+   }
+  }
+  ChoiceMenu("Tool",tab,toolSections.map {it.id to it.title},Modifier.fillMaxWidth()){tab=it;result=""}
    if(result.isNotBlank()) HelpText(result,Modifier.padding(vertical=8.dp),color=MaterialTheme.colors.primary)
    ScrollableForm(Modifier.weight(1f).fillMaxWidth()) {when(tab) {
     "GPX import","Satellites","GPS sky","Local sensors","Weather boundaries"->AdvancedTools(model,tab)
@@ -78,7 +84,7 @@ import java.time.Instant
      if(weather.isEmpty())HelpText("No weather packets received yet.")
      HelpText(weatherStatus,fontSize=16.sp)
      if(legacyStatus.isNotBlank())HelpText(legacyStatus)
-     Row {HelpCheckbox(UiHelp.action("Fetch alerts for the configured fixed location"),preferences.getProperty("weather.enabled").toBoolean(),{model.updateFeature("weather.enabled",it.toString())});HelpText("Fetch alerts for the configured fixed location",Modifier.padding(top=12.dp))}
+     FlowRow {HelpCheckbox(UiHelp.action("Fetch alerts for the configured fixed location"),preferences.getProperty("weather.enabled").toBoolean(),{model.updateFeature("weather.enabled",it.toString())});HelpText("Fetch alerts for the configured fixed location",Modifier.padding(top=12.dp))}
      HelpText("Alert source and radar XYZ overlay are configurable in Settings → Weather alerts.")
      alerts.forEach {a->HelpText("${a.severity}: ${a.event}",color=Color(0xFFFFC078));HelpText(a.headline);HelpText(a.description);HelpText("Expires ${a.expires}");Divider()}
     }
@@ -86,7 +92,7 @@ import java.time.Instant
      HelpText("Own telemetry: ${if(preferences.getProperty("telemetry.enabled").toBoolean())"On" else "Off"}. Channels, equations, timing and routing: Settings → Telemetry.")
      HelpField(UiHelp.field("Station callsign"),call,{call=it.uppercase()},label={HelpText("Station callsign")},singleLine=true)
      FlowRow(Modifier.fillMaxWidth()) {telemetry.keys.sorted().forEach {c->HelpTextButton(UiHelp.action(c),onClick={call=c}) {HelpText(c)}}}
-     Row {(0..4).forEach {i->HelpTextButton(UiHelp.action("A${i+1}"),onClick={channel=i}) {HelpText("A${i+1}")}}}
+     FlowRow {(0..4).forEach {i->HelpTextButton(UiHelp.action("A${i+1}"),onClick={channel=i}) {HelpText("A${i+1}")}}}
      val samples=telemetry[call].orEmpty();val defs=definitions[call].orEmpty()
      val label=defs["PARM"]?.values?.getOrNull(channel) ?: "Analog ${channel+1}"
      val unit=defs["UNIT"]?.values?.getOrNull(channel).orEmpty()
@@ -108,7 +114,7 @@ import java.time.Instant
     }
     "Tracks"->{
      HelpText("Automatic CSV: ${preferences.getProperty("logging.csv")} · GPX: ${preferences.getProperty("logging.gpx")}. Configure under Settings → Track logging.")
-     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
       listOf("Open latest GPX","Save latest GPX").forEach {label->
        HelpButton(UiHelp.action(label),enabled=model.account.value.isNotBlank(),onClick={scope.launch {
         result=runCatching {
@@ -123,7 +129,7 @@ import java.time.Instant
      if(archiveStatus.isNotBlank())HelpText(archiveStatus)
      if(dropped>0)HelpText("$dropped packets omitted from history because the input queue filled")
      HelpField(UiHelp.field("Station or object name"),call,{call=it.uppercase()},label={HelpText("Station or object name")},singleLine=true)
-     Row {listOf("GPX","CSV").forEach {format->HelpButton(UiHelp.action("Export $format"),onClick={scope.launch {result=runCatching {"Saved ${model.archive.export(call,format)}"}.getOrElse {it.message ?: "Export failed"}}},modifier=Modifier.padding(end=10.dp)){HelpText("Export $format")}}}
+     FlowRow {listOf("GPX","CSV").forEach {format->HelpButton(UiHelp.action("Export $format"),onClick={scope.launch {result=runCatching {"Saved ${model.archive.export(call,format)}"}.getOrElse {it.message ?: "Export failed"}}},modifier=Modifier.padding(end=10.dp)){HelpText("Export $format")}}}
      HelpText("Export the selected station’s saved track. Files are saved in the exports folder beside APRSERJ64.exe.")
      HelpField(UiHelp.field("Recipient callsign-SSID"),message,{message=it.uppercase()},label={HelpText("Recipient callsign-SSID")},singleLine=true)
      HelpButton(UiHelp.action("Send position in message"),onClick={scope.launch {val point=model.archive.track(call).lastOrNull();if(point==null) result="No recorded position" else send(message,"$call ${"%.5f".format(java.util.Locale.US,point.latitude)},${"%.5f".format(java.util.Locale.US,point.longitude)}")}}){HelpText("Send position in message")}
@@ -132,14 +138,14 @@ import java.time.Instant
      val localMap by model.imports.localMap.collectAsState()
      val mapStatus by model.imports.localMapStatus.collectAsState()
      var osmPath by remember {mutableStateOf(preferences.getProperty("imports.osm_file"))}
-     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
       val bundled=preferences.getProperty("imports.bundled_osm").toBoolean()
       HelpCheckbox(UiHelp.action("Show bundled Boston map"),bundled,{model.updateFeature("imports.bundled_osm",it.toString())})
       HelpText("Show bundled Boston map")
       HelpTextButton(UiHelp.action("Center on local map"),onClick={model.beaconCenter.value=localMap?.center},enabled=localMap!=null) {HelpText("Center on local map")}
      }
      HelpField(UiHelp.field("Local OpenStreetMap XML file"),osmPath,{osmPath=it},label={HelpText("Local OpenStreetMap XML file")},singleLine=true,modifier=Modifier.fillMaxWidth(),fill=true)
-     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
       HelpOutlinedButton(UiHelp.action("Load local map"),enabled=osmPath.isNotBlank(),onClick={model.updateFeature("imports.osm_file",osmPath.trim())}) {HelpText("Load local map")}
       HelpTextButton(UiHelp.action("Remove local map file"),onClick={osmPath="";model.updateFeature("imports.osm_file","")},enabled=preferences.getProperty("imports.osm_file").isNotBlank()) {HelpText("Remove local map file")}
      }
@@ -151,7 +157,7 @@ import java.time.Instant
      LocationField("Southwest corner",south,west) {a,b->south=a;west=b;plan=emptyList()}
      LocationField("Northeast corner",north,east) {a,b->north=a;east=b;plan=emptyList()}
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {HelpField(UiHelp.field("Minimum zoom"),zoomMin,{zoomMin=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Minimum zoom")},fill=true);HelpField(UiHelp.field("Maximum zoom"),zoomMax,{zoomMax=it;plan=emptyList()},Modifier.weight(1f),label={HelpText("Maximum zoom")},fill=true)}
-     Row {
+     FlowRow {
       HelpButton(UiHelp.action("Preview"),onClick={runCatching {TilePlan.bands(south.toDouble(),west.toDouble(),north.toDouble(),east.toDouble(),zoomMin.toInt(),zoomMax.toInt()).also {bands->
        require(bands.sumOf {it.count}<=OfflineDownloadLimits.forStation(model.settings::getProperty).tiles){"Area exceeds the configured tile limit"}
       }}.onSuccess {plan=it;result="${it.sumOf {b->b.count}} tiles"}.onFailure {result=it.message ?: "Check area and zoom range"}}){HelpText("Preview")}
@@ -163,7 +169,7 @@ import java.time.Instant
       HelpTextButton(UiHelp.action("Cancel download"),onClick={model.offline.cancel()},enabled=downloading){HelpText("Cancel download")}
      }
      HelpText(download)
-     Row {HelpCheckbox(UiHelp.action("Use downloaded base map only"),preferences.getProperty("offline.enabled").toBoolean(),{model.updateFeature("offline.enabled",it.toString())});HelpText("Use downloaded base map only",Modifier.padding(top=12.dp))}
+     FlowRow {HelpCheckbox(UiHelp.action("Use downloaded base map only"),preferences.getProperty("offline.enabled").toBoolean(),{model.updateFeature("offline.enabled",it.toString())});HelpText("Use downloaded base map only",Modifier.padding(top=12.dp))}
      HelpText("Offline mode disables network overlays. Downloaded tiles and enabled local map files remain available.")
     }
     "QRU"->{
@@ -181,24 +187,28 @@ import java.time.Instant
      HelpField(UiHelp.field("Bulletin text"),message,{message=it},label={HelpText("Bulletin text")},modifier=Modifier.fillMaxWidth(),fill=true)
      HelpButton(UiHelp.action("Transmit bulletin"),onClick={scope.launch {result=runCatching {if(model.sendBulletin(slot,group,message))"Bulletin transmitted" else "No available output"}.getOrElse {"Check slot, group and text"}}}){HelpText("Transmit bulletin")}
      HelpField(UiHelp.field("Repeat interval (seconds)"),interval,{interval=it},label={HelpText("Repeat interval (seconds)")},singleLine=true)
-     Row {listOf("is","rf","both").forEach {r->HelpTextButton(UiHelp.action(if(route==r)"[${r.uppercase()}]" else r.uppercase()),onClick={route=r}){HelpText(if(route==r)"[${r.uppercase()}]" else r.uppercase())}}}
+     FlowRow {listOf("is","rf","both").forEach {r->HelpTextButton(UiHelp.action(if(route==r)"[${r.uppercase()}]" else r.uppercase()),onClick={route=r}){HelpText(if(route==r)"[${r.uppercase()}]" else r.uppercase())}}}
      HelpButton(UiHelp.action("Save scheduled bulletin"),onClick={runCatching {
       val entry="$slot|$group|$interval|$route|$message";ScheduledBulletin.parse(entry)
       val saved=names(model.settings.getProperty("bulletins.entries")).filterNot {val b=ScheduledBulletin.parse(it);b.slot==slot && b.group==group}+entry
       check(model.updateFeature("bulletins.entries",encodedNames(saved)));result="Saved bulletin"
      }.onFailure {result="Check slot, group, interval and text"}}){HelpText("Save scheduled bulletin")}
-     Row {HelpCheckbox(UiHelp.action("Transmit saved bulletins"),preferences.getProperty("bulletins.enabled").toBoolean(),{model.updateFeature("bulletins.enabled",it.toString())});HelpText("Transmit saved bulletins",Modifier.padding(top=12.dp))}
+     FlowRow {HelpCheckbox(UiHelp.action("Transmit saved bulletins"),preferences.getProperty("bulletins.enabled").toBoolean(),{model.updateFeature("bulletins.enabled",it.toString())});HelpText("Transmit saved bulletins",Modifier.padding(top=12.dp))}
      names(preferences.getProperty("bulletins.entries")).forEach {entry->
       val b=ScheduledBulletin.parse(entry)
       HelpText("${b.slot} ${b.group} · ${b.seconds}s · ${b.route.uppercase()} · ${b.text}")
-      Row {HelpTextButton(UiHelp.action("Edit"),onClick={slot=b.slot;group=b.group;interval=b.seconds.toString();route=b.route;message=b.text}){HelpText("Edit")};HelpTextButton(UiHelp.action("Remove"),onClick={model.updateFeature("bulletins.entries",encodedNames(names(model.settings.getProperty("bulletins.entries"))-entry))}){HelpText("Remove")}}
+      FlowRow {HelpTextButton(UiHelp.action("Edit"),onClick={slot=b.slot;group=b.group;interval=b.seconds.toString();route=b.route;message=b.text}){HelpText("Edit")};HelpTextButton(UiHelp.action("Remove"),onClick={model.updateFeature("bulletins.entries",encodedNames(names(model.settings.getProperty("bulletins.entries"))-entry))}){HelpText("Remove")}}
      }
      bulletins.asReversed().forEach {b->HelpText("${b.destination} · ${b.sender} · ${Instant.ofEpochMilli(b.time)}",color=MaterialTheme.colors.primary);HelpText(b.text);Divider()}
     }
     else->{HelpTextButton(UiHelp.action("Dismiss notifications"),onClick={model.activity.dismiss()}){HelpText("Dismiss notifications")};notices.asReversed().forEach {HelpText("${Instant.ofEpochMilli(it.time)}  ${it.text}");Divider()};HelpText("Message and watched-callsign alerts, sound and cooldown settings are under Settings → Notifications.")}
    }}
-    }
-   }
-  }}}
+ }
+}
+
+@Composable fun OperatingToolsWindow(model:AppModel,selected:String?,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},chooseMapArea:()->Unit,dismiss:()->Unit) {
+ val bounds=remember {windowBounds(900,800)}
+ Window(icon=AppIcon.window,onCloseRequest=dismiss,title="Tools",state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
+  MaterialTheme(colors=applicationColors(model)) {Surface {OperatingToolsPanel(model,selected,Modifier.fillMaxSize(),initialTab,requestId,onNavigate,chooseMapArea,dismiss)}}
  }
 }

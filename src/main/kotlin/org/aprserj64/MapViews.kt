@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import org.maplibre.compose.desktop.*
+import org.maplibre.compose.camera.CameraPosition
 import kotlinx.serialization.json.*
 import org.aprsfoundation.core.*
 import java.util.Properties
@@ -50,6 +51,14 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
 }
 @Composable fun TrackingWindow(model:AppModel,call:String,stationMenu:(String)->List<androidx.compose.foundation.ContextMenuItem> = {emptyList()},dismiss:()->Unit) {
  val revision by model.settingsRevision.collectAsState()
+ val dock=remember {org.aprserjui.DockState<String>()}
+ var location by dock.flag("Location")
+ var sources by dock.flag("Sources")
+ var details by dock.flag("Details")
+ var detail by remember {mutableStateOf("" to "")}
+ var camera by remember {mutableStateOf<CameraPosition?>(null)}
+ var request by remember {mutableStateOf<StationMapRequest?>(null)}
+ val draft=remember {LocationSearchDraft()}
  var editing by remember {mutableStateOf(false)}
  val preferences=remember(call,revision) {ViewOverrides.settings(model,call)}
  val age=preferences.getProperty("display.maximum_age_minutes").toLong()
@@ -79,7 +88,11 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
    }
    ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window)) {
     val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
-    key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxWidth(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu) {}}
+    Row(Modifier.weight(1f).fillMaxWidth()) {
+    key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxHeight(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu,request=request,onCamera={camera=it},openLocation={location=true},onDetail={title,text->detail=title to text;details=true}) {}}
+     if(location) LocationSearchPanel(model,Modifier.width(350.dp).fillMaxHeight(),draft,{camera?.center?.let {MapLocation(it.latitude,it.longitude)}},{point->request=StationMapRequest("","coordinates",(request?.id?:0)+1,point)}){location=false}
+     if(details) MapDetailPanel(detail,Modifier.width(350.dp).fillMaxHeight()){details=false}
+    }
    }
   }}}
  }
