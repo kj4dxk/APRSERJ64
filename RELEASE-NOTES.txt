@@ -1,3 +1,7 @@
+2026.12.07.2153
+
+- Restore live map following as station positions arrive or change, including independent tracking windows whose station list loads after the map. Restore beacon/import centering while retaining the new docked tools and wrapping toolbar.
+
 2026.12.07.2140
 
 - Dock station details, weather, telemetry, track exports/history, location search, imported-point details and packet monitoring beside the map. Keep Close visible and restore the saved Messages pane when a tool closes.

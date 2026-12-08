@@ -718,6 +718,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     val followed=stations.firstOrNull {it.callsign==selected}
+    LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
+    LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
     fun stationAt(location:Position):AprsStation? {
         val camera=state.cameraPosition
         val width=dimensions.width/density.toDouble();val height=dimensions.height/density.toDouble()
