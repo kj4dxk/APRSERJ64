@@ -58,12 +58,13 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
 
 @Composable internal fun SoftwareMapImage(
     state: MapState, style: BaseStyle, revision: Any?, minZoom: Double, maxZoom: Double,
+    foreground: @Composable (org.maplibre.compose.camera.CameraPosition) -> Unit,
     tapped: (Position) -> Unit = {}, layers: @Composable @MaplibreComposable () -> Unit = {}
 ) {
     val currentLayers = rememberUpdatedState(layers)
     val snapshotter = remember(style) { DefaultMapRuntime.instance.createSnapshotter(style) { currentLayers.value() } }
     DisposableEffect(snapshotter) { onDispose { snapshotter.close() } }
-    var image by remember { mutableStateOf<ImageBitmap?>(null) }
+    var frame by remember { mutableStateOf<Pair<ImageBitmap,org.maplibre.compose.camera.CameraPosition>?>(null) }
     var failure by remember { mutableStateOf("") }
     val density = LocalDensity.current
     val camera = state.cameraPosition
@@ -97,13 +98,17 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
             if(extent.width.value<=0 || extent.height.value<=0) return@LaunchedEffect
             delay(80)
             try {
-                image=snapshotter.capture(extent) { cameraPosition=camera; this.density=density }
+                val image=snapshotter.capture(extent) { cameraPosition=camera; this.density=density }
+                frame=image to camera
                 failure=""
-                if(System.getProperty("aprserj64.probe")=="true") println("MAP_SOFTWARE_FRAME ${image?.width}x${image?.height}")
+                if(System.getProperty("aprserj64.probe")=="true") println("MAP_SOFTWARE_FRAME ${image.width}x${image.height}")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { failure=e.message ?: "Map image unavailable"; System.err.println(failure) }
         }
-        image?.let { Image(it,"Station map",Modifier.fillMaxSize()) }
+        frame?.let { (image,renderedCamera) ->
+            Image(image,"Station map",Modifier.fillMaxSize())
+            foreground(renderedCamera)
+        }
         if(failure.isNotBlank()) HelpText(failure,Modifier.align(androidx.compose.ui.Alignment.BottomStart))
     }
 }

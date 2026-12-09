@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import org.maplibre.compose.camera.CameraPosition
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
@@ -25,6 +27,36 @@ import kotlin.math.*
 
 private fun rasterY(lat:Double)=(1-asinh(tan(Math.toRadians(lat.coerceIn(-85.05112878,85.05112878))))/PI)/2
 private val tileReaders=Dispatchers.IO.limitedParallelism(4)
+
+private fun DrawScope.drawAt(image:ImageBitmap,x:Double,y:Double,w:Double,h:Double){
+    val ix=(x*density).roundToInt();val iy=(y*density).roundToInt()
+    drawImage(image,dstOffset=IntOffset(ix,iy),dstSize=IntSize(max(1,((x+w)*density).roundToInt()-ix),max(1,((y+h)*density).roundToInt()-iy)))
+}
+
+@Composable internal fun StationMapForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,labelText:(AprsStation)->String) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) { drawStationForeground(camera,stations,labels,symbols,labelText) }
+}
+
+internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,labelText:(AprsStation)->String) {
+    val width=size.width/density.toDouble()
+    val height=size.height/density.toDouble()
+    fun point(station:AprsStation):Offset {
+        val (x,y)=mapScreenPoint(station.latitude,station.longitude,camera.center.latitude,camera.center.longitude,camera.zoom,width,height)
+        return Offset(x.toFloat(),y.toFloat())
+    }
+    stations.forEach { station ->
+        val p=point(station)
+        if(p.x in -16f..width.toFloat()+16 && p.y in -16f..height.toFloat()+16) {
+            if(symbols) drawAt(StationSymbols.bitmap(station.symbolTable,station.symbol),p.x-12.0,p.y-12.0,24.0,24.0)
+            else drawCircle(Color(0xff008577),6*density,p*density)
+        }
+    }
+    labels.forEach {(station,dx,dy)->
+        val p=point(station)
+        val image=StationSymbols.label(labelText(station))
+        drawAt(image,p.x+dx-image.width/2.0,p.y+dy-image.height/2.0,image.width.toDouble(),image.height.toDouble())
+    }
+}
 
 /** Draw each tile independently so a missing tile or native map surface cannot hide RF stations. */
 @Composable internal fun RasterStationMap(state:MapState, template:String?, tileSize:Int, maxZoom:Int,
@@ -41,8 +73,6 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
         val height=maxHeight.value.toDouble()
         val left=(center.longitude+180)/360*world-width/2
         val top=rasterY(center.latitude)*world-height/2
-        fun point(s:AprsStation)=Offset((width/2+(((s.longitude-center.longitude+540)%360)-180)*world/360).toFloat(),(rasterY(s.latitude)*world-top).toFloat())
-        val visible=stations.map {it to point(it)}.filter {(_,p)->p.x in -16f..width.toFloat()+16 && p.y in -16f..height.toFloat()+16}
         val images=remember(template,z){mutableStateMapOf<Tile,ImageBitmap>()}
         val failures=remember(template,z){mutableStateMapOf<Tile,String>()}
         val placements=buildList {
@@ -77,7 +107,7 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
                 val y=(rasterY(c.center.latitude)-delta.y/density/w).coerceIn(0.0,1.0)
                 state.setCameraPosition(c.copy(center=Position(lon,Math.toDegrees(atan(sinh(PI*(1-2*y)))))))
             }
-        }.pointerInput(visible,labels,density){detectTapGestures {tap->
+        }.pointerInput(stations,labels,density){detectTapGestures {tap->
             hitMapStation(stations,labels,tap.x/density.toDouble(),tap.y/density.toDouble(),
                 center.latitude,center.longitude,camera.zoom,width,height) {
                 StationSymbols.label(labelText(it)).let {image->image.width to image.height}
@@ -94,20 +124,9 @@ private val tileReaders=Dispatchers.IO.limitedParallelism(4)
                 }
             }
         }) {
-            fun drawAt(image:ImageBitmap,x:Double,y:Double,w:Double,h:Double){
-                val ix=(x*density).roundToInt();val iy=(y*density).roundToInt()
-                drawImage(image,dstOffset=IntOffset(ix,iy),dstSize=IntSize(max(1,((x+w)*density).roundToInt()-ix),max(1,((y+h)*density).roundToInt()-iy)))
-            }
             placements.forEach {(tile,x,y)->images[tile]?.let {drawAt(it,x,y,span,span)}}
-            visible.forEach {(s,p)->
-                if(symbols)drawAt(StationSymbols.bitmap(s.symbolTable,s.symbol),p.x-12.0,p.y-12.0,24.0,24.0)
-                else drawCircle(Color(0xff008577),6*density,p*density)
-            }
-            labels.forEach {(s,dx,dy)->
-                val p=point(s);val image=StationSymbols.label(labelText(s))
-                drawAt(image,p.x+dx-image.width/2.0,p.y+dy-image.height/2.0,image.width.toDouble(),image.height.toDouble())
-            }
         }
+        StationMapForeground(camera,stations,labels,symbols,labelText)
         if(failures.isNotEmpty() && images.isEmpty()) HelpText("Map tiles unavailable · "+failures.values.first().substringBefore(" for URL"),Modifier.align(Alignment.BottomStart))
     }
 }

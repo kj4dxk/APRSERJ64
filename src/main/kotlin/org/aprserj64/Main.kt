@@ -55,6 +55,10 @@ import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.RasterLayer
+import org.maplibre.compose.expressions.dsl.case
+import org.maplibre.compose.expressions.dsl.feature
+import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.sources.GeoJsonSource
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.map.*
 import org.maplibre.compose.sources.GeoJsonData
@@ -514,13 +518,25 @@ fun main(args: Array<String>) {
     if(about) AboutWindow(model,checking,updateContent,::checkUpdates) {about=false}
 }
 
-private fun stationJson(stations: List<AprsStation>) = buildJsonObject {
+internal fun stationJson(stations: List<AprsStation>) = buildJsonObject {
     put("type","FeatureCollection")
     putJsonArray("features") { stations.forEach { s -> addJsonObject {
-        put("type","Feature"); putJsonObject("properties") {put("callsign",s.callsign)}
+        put("type","Feature"); putJsonObject("properties") {put("callsign",s.callsign); put("symbol", "${s.symbolTable}${s.symbol}")}
         putJsonObject("geometry") {put("type","Point"); putJsonArray("coordinates") {add(s.longitude); add(s.latitude)}}
     } } }
 }.toString()
+
+@Composable @MaplibreComposable
+internal fun StationIconLayer(source:GeoJsonSource, stations:List<AprsStation>, select:(String)->Unit) {
+    val symbolKeys=stations.map { "${it.symbolTable}${it.symbol}" }.toSortedSet()
+    val stationIcon=remember(symbolKeys) {
+        switch(feature["symbol"],symbolKeys.map { symbol ->
+            case(symbol,image(StationSymbols.bitmap(symbol[0],symbol[1])))
+        },fallback=image(StationSymbols.bitmap('/','.')))
+    }
+    SymbolLayer(id="aprs-station-icons",source=source,iconImage=stationIcon,iconAllowOverlap=const(true),
+        onClick={features->features.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let(select);ClickResult.Consume})
+}
 
 @Composable @MaplibreComposable
 private fun MapRasterLayer(id:String,url:String,settings:java.util.Properties,kind:String) {
@@ -539,6 +555,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     val orbitPoints by model.satellites.positions.collectAsState()
     val extraPoints=importedPoints.waypoints.map {AprsStation(it.name.take(9),it.fix.latitude,it.fix.longitude,'/','/',it.name,System.currentTimeMillis())}+orbitPoints.map {AprsStation(it.name.take(9),it.latitude,it.longitude,'/','S',it.name,System.currentTimeMillis())}
     fun selectPoint(call:String){if(stations.any {it.callsign==call})select(call) else extraPoints.firstOrNull {it.callsign==call}?.let {onDetail(it.comment.ifBlank {it.callsign},"${it.latitude}, ${it.longitude}")}}
+
     val data = remember(stations,extraPoints) { GeoJsonData.JsonString(stationJson(stations+extraPoints)) }
     val preferencesRevision by model.settingsRevision.collectAsState()
     val density = LocalDensity.current.density
@@ -615,7 +632,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     val software=SoftwareMap.current
-    val layers: @Composable @MaplibreComposable () -> Unit = {
+    val layers: @Composable @MaplibreComposable (Boolean) -> Unit = { drawStationLayers ->
         if(adaptiveBase!=null) {
             listOf(renderedRaster,requestedRaster).distinct().forEach { revision -> key(revision) {
                 MapRasterLayer("base-raster-$revision",adaptiveBase.url(revision),mapSettings,"base")
@@ -632,21 +649,23 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             val trailSource=rememberGeoJsonSource(GeoJsonData.JsonString(trailJson(trail,viewSettings.getProperty("history.trail_gap_km").toInt())))
             LineLayer(id="station-trail",source=trailSource,color=const(Color(0xFFB33E20)),width=const(3.dp))
         }
-        val source=rememberGeoJsonSource(data)
-        CircleLayer(id="aprs-stations",source=source,radius=const(7.dp),color=const(Color(0xFF006D65)),strokeWidth=const(2.dp),strokeColor=const(Color.White),hitPadding=8.dp,
-            onClick={features -> features.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let {selectPoint(it)}; ClickResult.Consume})
-        if(viewSettings.getProperty("display.symbols").toBoolean()) (stations+extraPoints).groupBy {"${it.symbolTable.code}-${it.symbol.code}"}.forEach {(id,group)->key(id) {
-            val symbols=rememberGeoJsonSource(GeoJsonData.JsonString(stationJson(group)))
-            SymbolLayer(id="symbol-$id",source=symbols,iconImage=image(StationSymbols.bitmap(group.first().symbolTable,group.first().symbol)),iconAllowOverlap=const(true),
-                onClick={features->features.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let {selectPoint(it)};ClickResult.Consume})
-        }}
-        labels.forEach {(station,dx,dy)->key("label-${station.callsign}") {
-            val source=rememberGeoJsonSource(GeoJsonData.JsonString(stationJson(listOf(station))))
-            SymbolLayer(id="label-${station.callsign}",source=source,iconImage=image(StationSymbols.label(stationLabel(station,viewSettings,weather[station.callsign]))),
-                iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
-        }}
+        if (drawStationLayers) {
+            val source=remember(data) { GeoJsonSource("aprs-station-points",data) }
+            CircleLayer(id="aprs-stations",source=source,radius=const(7.dp),color=const(Color(0xFF006D65)),strokeWidth=const(2.dp),strokeColor=const(Color.White),hitPadding=8.dp,
+                onClick={features -> features.firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content?.let {selectPoint(it)}; ClickResult.Consume})
+            if(viewSettings.getProperty("display.symbols").toBoolean()) {
+                StationIconLayer(source,points,::selectPoint)
+            }
+            labels.forEach {(station,dx,dy)->key("label-${station.callsign}") {
+                val source=remember(station.callsign,station.latitude,station.longitude,station.symbolTable,station.symbol) {
+                    GeoJsonSource("aprs-label-${station.callsign}",GeoJsonData.JsonString(stationJson(listOf(station))))
+                }
+                SymbolLayer(id="label-${station.callsign}",source=source,iconImage=image(StationSymbols.label(stationLabel(station,viewSettings,weather[station.callsign]))),
+                    iconOffset=const(DpOffset(dx.dp,dy.dp)),iconAllowOverlap=const(true),onClick={selectPoint(station.callsign);ClickResult.Consume})
+            }}
+        }
     }
-    val state=rememberDesktopMapState(baseStyle=style,initialCameraPosition=initialCamera,content=layers)
+    val state=rememberDesktopMapState(baseStyle=style,initialCameraPosition=initialCamera) { layers(true) }
     var simpleMap by remember(viewSettings.getProperty("map.basic_renderer")) {mutableStateOf(!MapEngineAvailability.available || viewSettings.getProperty("map.basic_renderer","false").toBoolean())}
     val rasterUrl=remember(adaptiveBase,mapSettings) {
         when {
@@ -750,9 +769,10 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     }) {
         if(simpleMap) RasterStationMap(state,rasterUrl,mapSettings.getProperty("map.tile_size").toInt(),mapSettings.getProperty("map.maximum_zoom").toDouble().toInt(),
             points,labels,viewSettings.getProperty("display.symbols").toBoolean(),{stationLabel(it,viewSettings,weather[it.callsign])},::selectPoint)
-        else if(software) SoftwareMapImage(state,style,listOf(data,labels,geometry,trail,requestedRaster,localMap,preferencesRevision),
+        else if(software) SoftwareMapImage(state,style,listOf(geometry,trail,requestedRaster,localMap,preferencesRevision),
             viewSettings.getProperty("map.minimum_zoom").toDouble(),viewSettings.getProperty("map.maximum_zoom").toDouble(),
-            tapped={location -> stationAt(location)?.let {selectPoint(it.callsign)} },layers=layers)
+            foreground={renderedCamera -> StationMapForeground(renderedCamera,points,labels,viewSettings.getProperty("display.symbols").toBoolean(),{stationLabel(it,viewSettings,weather[it.callsign])})},
+            tapped={location -> stationAt(location)?.let {selectPoint(it.callsign)} },layers={ layers(false) })
         else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {
