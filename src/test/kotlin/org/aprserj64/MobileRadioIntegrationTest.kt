@@ -70,6 +70,10 @@ class MobileRadioIntegrationTest {
                 val station=app.stations.value.first {it.callsign==packet.source}
                 assertEquals(37+56/60.0,station.latitude,0.00001)
                 assertEquals(23+47.04/60.0,station.longitude,0.00001)
+                val phil=RadioPacket("VK6PV-1","APMI06",emptyList(),"@070000z3149.9 S/11550.71Er PHG5130")
+                modem.send(Kiss.encode(phil,0))
+                await {app.stations.value.any {it.callsign==phil.source && it.ambiguityDigits==1}}
+                assertTrue(app.monitor.entries.value.any {it.packet==phil.line() && !it.invalid})
                 val other=RadioPacket("SV1BYK-3","APMI06",listOf("WIDE2-2"),"@061900z3800.75N/02342.05EyEcholink 431.025")
                 modem.send(Kiss.encode(other,0))
                 await {app.stations.value.any {it.callsign==other.source}}

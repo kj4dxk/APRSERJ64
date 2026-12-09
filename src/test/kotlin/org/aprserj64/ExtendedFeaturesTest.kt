@@ -195,6 +195,15 @@ follow_call = "N1CALL-7"
   assertEquals("true",restored.values.getProperty("display.follow"));assertEquals(listOf("TEST"),names(restored.values.getProperty("groups.names")))
   assertFalse(restored.values.getProperty("weather.enabled").toBoolean());assertFalse(restored.values.getProperty("alerts.sound").toBoolean())
   for(table in listOf('/','\\','A')) for(code in 33..126) {assertEquals(24,StationSymbols.bitmap(table,code.toChar()).width)}
-  assertEquals(2,kotlinx.serialization.json.Json.parseToJsonElement(trailJson(listOf(AprsFix(1.0,179.0,0),AprsFix(1.1,179.1,1),AprsFix(1.2,-179.9,2),AprsFix(1.3,-179.8,3)))).let {it as kotlinx.serialization.json.JsonObject}["features"].let {it as kotlinx.serialization.json.JsonArray}.size)
+ }
+
+ @Test fun trailBreaksAtOceanGapsAndTheDateline() {
+  val local=AprsFix(37.946,23.770,3000)
+  val gulf=AprsFix(27.0,-89.0,2000)
+  val line=trailJson(listOf(gulf,local,local.copy(latitude=37.947,timeMillis=4000)),500)
+  assertTrue(trailJson(listOf(gulf,local),0).contains("-89.0"))
+  assertFalse(line.contains("-89.0"),"Do not connect an isolated Gulf position to the local Athens trail")
+  assertTrue(line.contains("37.946") && line.contains("37.947"))
+  assertEquals(2,kotlinx.serialization.json.Json.parseToJsonElement(trailJson(listOf(AprsFix(1.0,179.0,0),AprsFix(1.1,179.1,1),AprsFix(1.2,-179.9,2),AprsFix(1.3,-179.8,3)),500)).let {it as kotlinx.serialization.json.JsonObject}["features"].let {it as kotlinx.serialization.json.JsonArray}.size)
  }
 }

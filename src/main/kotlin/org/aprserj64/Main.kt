@@ -627,7 +627,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
         TacticalLayers(geometry) {onDetail("${it.severity}: ${it.event}",it.headline+"\n"+it.description+"\nExpires ${it.expires}")}
         if(viewSettings.getProperty("display.trails").toBoolean() && trail.size>1) {
-            val trailSource=rememberGeoJsonSource(GeoJsonData.JsonString(trailJson(trail)))
+            val trailSource=rememberGeoJsonSource(GeoJsonData.JsonString(trailJson(trail,viewSettings.getProperty("history.trail_gap_km").toInt())))
             LineLayer(id="station-trail",source=trailSource,color=const(Color(0xFFB33E20)),width=const(3.dp))
         }
         val source=rememberGeoJsonSource(data)

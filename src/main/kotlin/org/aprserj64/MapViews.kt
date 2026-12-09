@@ -34,9 +34,16 @@ internal fun mapConfigurationKey(model:AppModel,values:Properties=model.settings
   (it.startsWith("map.") && it!=ServicePreferences.TILE_RESOLUTION_KEY && it!="map.basic_renderer") || it in setOf("latitude","longitude",NetworkResource.MAP_TILES.key)
  }.associateWith {p.getProperty(it)}
 }
-internal fun trailJson(points:List<AprsFix>):String {
+internal fun trailJson(points:List<AprsFix>,maximumGapKm:Int):String {
  val segments=mutableListOf<MutableList<AprsFix>>()
- points.forEach {p->if(segments.isEmpty() || abs(segments.last().last().longitude-p.longitude)>180)segments.add(mutableListOf());segments.last().add(p)}
+ for(point in points) {
+  val previous=segments.lastOrNull()?.lastOrNull()
+  if(previous==null || abs(previous.longitude-point.longitude)>180 ||
+      (maximumGapKm>0 && AdaptiveBeaconPolicy.distance(previous,point)>maximumGapKm*1000.0)) {
+   segments.add(mutableListOf())
+  }
+  segments.last().add(point)
+ }
  return buildJsonObject {put("type","FeatureCollection");putJsonArray("features") {segments.filter {it.size>1}.forEach {segment->addJsonObject {
   put("type","Feature");putJsonObject("properties"){};putJsonObject("geometry"){put("type","LineString");putJsonArray("coordinates"){segment.forEach {p->addJsonArray {add(p.longitude);add(p.latitude)}}}}
  }}}}.toString()
