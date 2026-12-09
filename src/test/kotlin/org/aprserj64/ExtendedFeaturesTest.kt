@@ -72,7 +72,7 @@ class ExtendedFeaturesTest {
   assertTrue(Files.readString(archive.export("N0CALL","GPX")).contains("<trkpt"))
   archive.finish()
   val reopened=StationArchive(home,parent) {settings.getProperty(it)}
-  try {assertEquals(2,reopened.track("N0CALL").size);assertEquals(1,reopened.telemetry.value["N0CALL"]?.size);assertEquals(100,reopened.weather.value["N0CALL"]?.humidity)}
+  try {assertEquals(2,reopened.track("N0CALL").size);assertEquals(1,reopened.telemetry.value["N0CALL"]?.size);assertEquals(100.0,reopened.weather.value["N0CALL"]?.humidity)}
   finally {reopened.finish();parent.cancel()}
  }
  @Test fun downloadedTileRemainsUsableWithoutProvider():Unit=runBlocking {

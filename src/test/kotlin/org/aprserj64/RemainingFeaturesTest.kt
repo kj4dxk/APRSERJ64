@@ -9,6 +9,12 @@ import org.aprsfoundation.core.*
 import kotlin.test.*
 
 class RemainingFeaturesTest {
+ @Test fun stationViewRecognizesInternetTelemetrySender() {
+  val views=StationViews()
+  views.receive("APRS-IS","EL-OE4XBJ>RXTLM-1,TCPIP,qAR,OE4XBJ:T#446,0.00,0.01,0,1,0.0,00000000,TetraLogic")
+  assertTrue(assertNotNull(views.stations.value["EL-OE4XBJ"]).telemetry)
+ }
+
  private fun home()=Files.createTempDirectory("APRS remaining test").also {PortableHome.prepare(it)}
  @Test fun defaultSettingsAndNewFieldsSurviveTomlRoundTrip() {
   val dir=home();val s=SettingsStore(dir);FeaturePreferences.validate(s.values)

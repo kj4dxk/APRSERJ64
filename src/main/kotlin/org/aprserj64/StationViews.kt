@@ -27,8 +27,8 @@ class StationViews(private val home:java.nio.file.Path?=null,private val setting
 
  val stations=MutableStateFlow<Map<String,StationMetadata>>(emptyMap())
  @Synchronized fun receive(port:String,line:String,time:Long=System.currentTimeMillis(),rf:Boolean=port!="APRS-IS") {
-  val outer=RadioPacket.parse(line)?:return
-  val p=outer.content()?:return
+  val outer=RadioPacket.parse(line,receiveOnly=true)?:return
+  val p=outer.content(receiveOnly=true)?:return
   val direct=rf && outer===p && p.usedHops==0
   val lifetime=(setting("radio.heard_seconds")?.toLongOrNull()?:1800)*1000
   directTimes.entries.removeAll {time-it.value>lifetime};igateTimes.entries.removeAll {time-it.value>lifetime}

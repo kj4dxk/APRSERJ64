@@ -109,7 +109,7 @@ import org.aprserjui.SidebarPanel
        }
       }
       HelpText("Time: ${Instant.ofEpochMilli(readings.first().first)} to ${Instant.ofEpochMilli(readings.last().first)}")
-      HelpText("Digital bits: ${samples.last().bits}; sense: ${defs["BITS"]?.values?.firstOrNull() ?: "unspecified"}")
+      HelpText("Digital bits: ${samples.last().bits ?: "not reported"}; sense: ${defs["BITS"]?.values?.firstOrNull() ?: "unspecified"}")
      } else HelpText("No classic T# telemetry received for this station.")
     }
     "Tracks"->{
