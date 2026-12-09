@@ -66,7 +66,7 @@ import org.maplibre.spatialk.geojson.Position
 
 private val Accent:Color @Composable get()=MaterialTheme.colors.primary
 private val Panel:Color @Composable get()=MaterialTheme.colors.surface
-private val Muted:Color @Composable get()=if(MaterialTheme.colors.isLight)Color(0xFF47565C) else Color(0xFFA2B4BE)
+internal val Muted:Color @Composable get()=if(MaterialTheme.colors.isLight)Color(0xFF47565C) else Color(0xFFA2B4BE)
 @Composable internal fun conversationColor(unread:Boolean,outgoing:Boolean):Color {
     val light=MaterialTheme.colors.isLight
     return when {
@@ -461,9 +461,11 @@ fun main(args: Array<String>) {
                     } }; Divider(color=Color(0xFF2B3D46))
                 } }
                 HelpText(if(beacon.enabled) "Beacon position: ${beacon.source.lowercase()}" else "Beaconing off",fontSize=12.sp,color=Accent)
-                HelpText(beaconDetail(beacon.detail),fontSize=11.sp,color=Muted)
-                portStatuses.forEach {p->HelpText("${p.name}: ${p.detail} · RX ${p.received} / TX ${p.transmitted}"+(if(p.dropped>0) " / Dropped ${p.dropped}" else ""),fontSize=11.sp,color=Muted)}
-                beacon.sentAt?.let {HelpText("Last sent "+DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it)),fontSize=11.sp,color=Muted)}
+                val selectedGps = if(model.settings.getProperty("position.source")=="port") model.settings.getProperty("position.port_name","") else ""
+                val fixInRow = portStatuses.any { it.gpsOnly && it.name==selectedGps && it.connected } && portStatuses.size==1
+                if(!fixInRow || beacon.detail !in listOf("GPS fix","Waiting for GPS fix")) HelpText(beaconDetail(beacon.detail),fontSize=11.sp,color=Muted)
+                PortStatusPanel(portStatuses,selectedGps,beacon.position?.current==true)
+                beacon.sentAt?.let {HelpText("Last beacon sent "+DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it)),fontSize=11.sp,color=Muted)}
             }
             val own=beacon.position?.takeIf {account.isNotBlank()}?.let {p -> AprsStation(account,p.fix.latitude,p.fix.longitude,
                 model.settings.getProperty("beacon.symbol_table").single(),model.settings.getProperty("beacon.symbol").single(),"",p.fix.timeMillis,p.course,p.speedKnots,p.altitudeMeters)}

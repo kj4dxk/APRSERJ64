@@ -15,7 +15,7 @@ import org.aprsfoundation.core.*
 
 data class PortStatus(val name: String, val detail: String, val received: Long=0, val transmitted: Long=0, val dropped: Long=0,
     val connection: String="", val modemSettings: List<String> = emptyList(), val connected: Boolean=false,
-    val canQueryModem: Boolean=false, val startupTrace: List<String> = emptyList())
+    val canQueryModem: Boolean=false, val startupTrace: List<String> = emptyList(), val gpsOnly:Boolean=false)
 
 /** One serial/TCP owner. No disconnected transmit queue; reconnect creates fresh decoders. */
 class DevicePort(val config: PortConfig, parent: CoroutineScope,
@@ -25,7 +25,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
                  private val network: NetworkRoutes = NetworkRoutes(),
                  private val diagnostic: (String)->Unit = {}) : AutoCloseable {
     private val scope=CoroutineScope(parent.coroutineContext+SupervisorJob(parent.coroutineContext[Job]))
-    val status=MutableStateFlow(PortStatus(config.name,"Opening",connection=config.connection))
+    val status=MutableStateFlow(PortStatus(config.name,"Opening",connection=config.connection,gpsOnly=config.protocol=="NMEA"))
     private val writes=Mutex()
     private val lifecycle=Any()
     @Volatile private var stopped=false

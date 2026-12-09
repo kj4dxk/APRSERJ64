@@ -123,7 +123,14 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     }
     internal val archiveMap = ArchiveStationMap(directory,scope)
     internal val fullFeed = FullFeedRecorder(directory)
-    init { fullFeed.configure(settings,demoMode); account.value = settings.getProperty("callsign","");groups.activate(account.value);startPorts();imports.reload();satellites.reload();openPeerGroup() }
+    init {
+        if (!demoMode) DeviceRegistryFiles.start(scope,directory) {
+            val url=java.net.URI.create(settings.getProperty("platforms.registry_url",DeviceRegistry.sourceUrl))
+            require(url.scheme=="https")
+            val request=java.net.http.HttpRequest.newBuilder(url).timeout(java.time.Duration.ofSeconds(30)).GET().build()
+            network.getWeb(request,2_000_000).toString(Charsets.UTF_8)
+        }
+        fullFeed.configure(settings,demoMode); account.value = settings.getProperty("callsign","");groups.activate(account.value);startPorts();imports.reload();satellites.reload();openPeerGroup() }
     private fun startPorts() {
         chat?.close();chat=null
         beaconObserver?.cancel();broadcaster?.close();broadcaster=null

@@ -8,33 +8,21 @@ data class StationMetadata(val call:String,val time:Long,val rf:Boolean,val mess
 class StationViews(private val home:java.nio.file.Path?=null,private val setting:(String)->String?={null}) {
  private val directTimes=linkedMapOf<String,Long>()
  private val igateTimes=linkedMapOf<String,Long>()
- private val identityCache=linkedMapOf<String,String>()
- private var platformKey="";private var platforms=emptyMap<String,String>();private var custom=emptyMap<String,String>();private var mice=emptyMap<String,String>()
+ private var platformKey: Pair<String?,String?>? = null
+ private var custom = emptyMap<String,String>()
+ private var customCatalog: DeviceCatalog? = null
  private fun platform(destination:String,payload:String):String {
-  val key=setting("platforms.entries").orEmpty()+"|"+setting("platforms.file").orEmpty()
-  if(key!=platformKey){platformKey=key;identityCache.clear()
-   custom=names(setting("platforms.entries")?:"[]").associate {it.substringBefore('=') to it.substringAfter('=')}
-   val file=setting("platforms.file").orEmpty()
-   val data=runCatching {
-    val text=if(file.isBlank() || home==null)checkNotNull(javaClass.getResourceAsStream("/tocalls.json")).bufferedReader().use {it.readText()}
-     else {val path=home.resolve(file);require(java.nio.file.Files.size(path)<=2_000_000);java.nio.file.Files.readString(path)}
-    Json.parseToJsonElement(text).jsonObject
-   }.getOrNull()
-   fun entries(name:String)=data?.get(name)?.jsonObject?.mapValues {(_,v)->val item=v.jsonObject;listOfNotNull(item["vendor"]?.jsonPrimitive?.content,item["model"]?.jsonPrimitive?.content).joinToString(" ")}.orEmpty()
-   platforms=entries("tocalls");mice=entries("mice")
+  val key = setting("platforms.entries") to setting("platforms.file")
+  if (key != platformKey) {
+   platformKey = key
+   custom = names(key.first ?: "[]").associate { it.substringBefore('=') to it.substringAfter('=') }
+   customCatalog = key.second?.takeIf { it.isNotBlank() }?.let { file -> home?.resolve(file) }?.let { path ->
+    runCatching { require(java.nio.file.Files.size(path)<=2_000_000);DeviceCatalog.fromCustomJson(java.nio.file.Files.readString(path)) }.getOrNull()
+   }
   }
-  custom.entries.filter {destination.startsWith(it.key)}.maxByOrNull {it.key.length}?.let {return it.value}
-  if(payload.firstOrNull() in listOf('`','\'')) {
-   val text=payload.drop(9)
-   return mice.entries.sortedByDescending {it.key.count {c->c!=' '}}.firstOrNull {val id=it.key;id.length==2 && (id[0]==' ' || text.firstOrNull()==id[0]) && (id[1]==' ' || text.lastOrNull()==id[1])}?.value?:"Mic-E"
-  }
-  identityCache[destination]?.let {return it}
-  platforms[destination]?.let {return it}
-  val result=platforms.entries.filter {entry->
-   val pattern=entry.key.map {when(it){'?'->".";'n'->"[0-9]";'*'->".*";else->Regex.escape(it.toString())}}.joinToString("")
-   Regex("^$pattern$").matches(destination)
-  }.maxByOrNull {it.key.takeWhile {c->c !in "?n*"}.length}?.value?:StationCapabilities.platform(destination)
-  if(identityCache.size>=2000)identityCache.remove(identityCache.keys.first());identityCache[destination]=result;return result
+  return custom.entries.filter { destination.startsWith(it.key) }.maxByOrNull { it.key.length }?.value
+   ?: (customCatalog ?: DeviceRegistry.catalog).identify(destination,payload)
+   ?: if (payload.startsWith('`') || payload.startsWith('\'')) "Mic-E" else StationCapabilities.platform(destination)
  }
 
  val stations=MutableStateFlow<Map<String,StationMetadata>>(emptyMap())

@@ -29,6 +29,7 @@ object AdvancedPreferences {
   BeaconField("imports.gpx_files","GPX files to display (one per line)","[]",SettingKind.STRINGS),
   BeaconField("imports.maximum_points","Maximum imported points","20000",SettingKind.INTEGER),
   BeaconField("platforms.entries","Platform overrides: destination-prefix=name","[]",SettingKind.STRINGS),
+  BeaconField("platforms.registry_url","APRS device registry update URL",org.aprsfoundation.core.DeviceRegistry.sourceUrl),
   BeaconField("platforms.file","Optional APRS tocall definitions JSON file",""),
   BeaconField("weatherstation.enabled","Transmit local weather","false",SettingKind.BOOLEAN),
   BeaconField("weatherstation.source","Weather input","file",choices=listOf("file","port")),
