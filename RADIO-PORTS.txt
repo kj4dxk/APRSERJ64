@@ -1,4 +1,14 @@
 0.6.0 UPDATE: see RELEASE-0.6.0.txt for current features and validation.
+Kenwood TM-D750A: AF9W confirmed Bluetooth reception in both Simply(KISS)
+and KWD710(APRS). For situational awareness, put the radio in APRS mode,
+select its Bluetooth COM port and choose KWD710(APRS). A fresh profile writes
+TC 1 once and does not wait for an answer. Leave transmit off for monitoring.
+The 31-command APRSIS32 startup script is unnecessary for this setup.
+AF9W reports that Main-unit USB needs DTR held high while open. APRSERJ64
+opens COM ports with DTR enabled and flow control disabled. Panel USB and
+Bluetooth do not need DTR according to AF9W. Wired operation is awaiting
+a separate field check.
+
 The implementation-status notes below are historical.
 
 APRSERJ64 named ports — 0.3.0 built and TCP-tested; physical hardware unverified

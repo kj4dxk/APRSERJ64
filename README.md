@@ -2,7 +2,7 @@
 
 Portable Windows APRS mapping, conversations, beaconing, radio ports and operating tools.
 
-[Android · APRSERJa](https://github.com/kj4dxk/APRSERJa) · [iPhone, iPad, and Mac · APRSERJi](https://github.com/jpwatters/APRSERJi)
+[Android · APRSERJa](https://github.com/kj4dxk/APRSERJa) · [iPhone, iPad, and Mac · APRSERJi](https://github.com/jpwatters/APRSERJi) · [JP Watters' signed and notarized macOS releases](https://github.com/kc9kko/APRSERJi-MacOS/releases)
 
 Prefer the classic Windows interface? [APRSIS32 downloads and manual](https://github.com/kj4dxk/APRSIS32).
 
