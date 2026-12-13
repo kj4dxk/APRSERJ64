@@ -18,7 +18,7 @@ internal fun mapScreenPoint(latitude:Double,longitude:Double,centerLat:Double,ce
 /** Hit the actual label rectangles before testing the 18-pixel symbol radius. */
 internal fun hitMapStation(stations:List<AprsStation>,labels:List<MapLabel>,x:Double,y:Double,
  centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,
- measure:(AprsStation)->Pair<Int,Int>):AprsStation? {
+ symbolPixels:Int=24,measure:(AprsStation)->Pair<Int,Int>):AprsStation? {
  if(width<=0 || height<=0 || x !in 0.0..width || y !in 0.0..height) return null
  fun point(s:AprsStation)=mapScreenPoint(s.latitude,s.longitude,centerLat,centerLon,zoom,width,height)
  for(label in labels) {
@@ -26,13 +26,13 @@ internal fun hitMapStation(stations:List<AprsStation>,labels:List<MapLabel>,x:Do
   if(abs(x-px-label.dx)<=w/2.0+1 && abs(y-py-label.dy)<=h/2.0+1) return label.station
  }
  return stations.map {s->val (px,py)=point(s);s to hypot(x-px,y-py)}
-  .minByOrNull {it.second}?.takeIf {it.second<=18}?.first
+  .minByOrNull {it.second}?.takeIf {it.second<=max(18.0,symbolPixels/2.0+6)}?.first
 }
 
 /** North-up Mercator layout, in the same logical pixels as the MapLibre camera. */
 internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,selected:String?,
  centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,limit:Int,
- measure:(AprsStation)->Pair<Int,Int>):List<MapLabel> {
+ symbolPixels:Int=24,measure:(AprsStation)->Pair<Int,Int>):List<MapLabel> {
  if(width<=0 || height<=0 || eligible.isEmpty()) return emptyList()
  val world=512.0*2.0.pow(zoom)
  fun mercator(lat:Double)=asinh(tan(Math.toRadians(lat.coerceIn(-85.05113,85.05113))))
@@ -43,14 +43,14 @@ internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,sele
   val y=height/2+(centerY-mercator(s.latitude))*world/(2*PI)
   if(x in 0.0..width && y in 0.0..height) Point(s,x,y) else null
  }
- val occupied=points.mapTo(mutableListOf()){Rectangle2D.Double(it.x-12,it.y-12,24.0,24.0)}
+ val occupied=points.mapTo(mutableListOf()){Rectangle2D.Double(it.x-symbolPixels/2.0,it.y-symbolPixels/2.0,symbolPixels.toDouble(),symbolPixels.toDouble())}
  val candidates=points.filter {it.station.callsign in eligible}.sortedWith(
   compareBy<Point>{it.station.callsign!=selected}.thenBy {hypot(it.x-width/2,it.y-height/2)}.thenBy {it.station.callsign})
  val placed=mutableListOf<MapLabel>()
  for(point in candidates){
   val (w,h)=measure(point.station)
-  val horizontal=w/2.0+15
-  val vertical=h/2.0+15
+  val horizontal=w/2.0+symbolPixels/2.0+3
+  val vertical=h/2.0+symbolPixels/2.0+3
   for((dx,dy) in listOf(0.0 to vertical,0.0 to -vertical,horizontal to 0.0,-horizontal to 0.0)){
    val box=Rectangle2D.Double(point.x+dx-w/2.0-1,point.y+dy-h/2.0-1,w+2.0,h+2.0)
    if(box.minX<0 || box.maxX>width || box.minY<0 || box.maxY>height || occupied.any {it.intersects(box)}) continue

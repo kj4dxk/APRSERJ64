@@ -87,7 +87,9 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
                 if(event.type==PointerEventType.Scroll){
                     val change=event.changes.first()
                     val c=state.cameraPosition
-                    state.setCameraPosition(c.copy(zoom=(c.zoom-change.scrollDelta.y).coerceIn(minZoom,maxZoom)))
+                    val zoom=(c.zoom-change.scrollDelta.y).coerceIn(minZoom,maxZoom)
+                        val center=cursorZoomCenter(c.center,c.zoom,zoom,(change.position.x-size.width/2)/density.density.toDouble(),(change.position.y-size.height/2)/density.density.toDouble())
+                        state.setCameraPosition(c.copy(center=center,zoom=zoom))
                     change.consume()
                 }
             }
@@ -123,4 +125,12 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
         result = rememberMapState(baseStyle=baseStyle, initialCameraPosition=initialCameraPosition, content=content)
     }
     return checkNotNull(result)
+}
+
+internal fun mapModeLabel(basic:Boolean)=if(basic) "Map: Basic" else "Map: Full"
+internal fun mapModeHelp(basic:Boolean)="Switch to ${if(basic) "Full" else "Basic"} map. Both modes use your selected map source. Full also draws map layers; Basic is a lightweight fallback."
+
+internal fun cursorZoomCenter(center:Position,oldZoom:Double,newZoom:Double,dx:Double,dy:Double):Position {
+    val target=offsetPosition(center,oldZoom,dx,dy)
+    return offsetPosition(target,newZoom,-dx,-dy)
 }

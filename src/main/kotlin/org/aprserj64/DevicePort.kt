@@ -23,9 +23,9 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
                  private val nmea: (GpsReading)->Unit,
                  private val transmitted: (RadioPacket)->Unit = {}, private val weather:(AprsWeather)->Unit = {},
                  private val network: NetworkRoutes = NetworkRoutes(),
-                 private val diagnostic: (String)->Unit = {}) : AutoCloseable {
+                 private val diagnostic: (String)->Unit = {},private val rawInput:(String)->Unit = {}) : AutoCloseable {
     private val scope=CoroutineScope(parent.coroutineContext+SupervisorJob(parent.coroutineContext[Job]))
-    val status=MutableStateFlow(PortStatus(config.name,"Opening",connection=config.connection,gpsOnly=config.protocol=="NMEA"))
+    val status=MutableStateFlow(PortStatus(config.name,"Opening",connection=config.connection,gpsOnly=config.protocol in PortPreferences.gpsProtocols))
     private val writes=Mutex()
     private val lifecycle=Any()
     @Volatile private var stopped=false
@@ -114,7 +114,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
     }
     private suspend fun session()=coroutineScope {
         if(config.protocol in PortPreferences.services) {
-            val endpoint=ServicePort(config,this,{value->status.update {it.copy(received=it.received+1)};if(!packet(value))status.update {it.copy(dropped=it.dropped+1)}},::connected,network)
+            val endpoint=ServicePort(config,this,{value->status.update {it.copy(received=it.received+1)};if(!packet(value))status.update {it.copy(dropped=it.dropped+1)}},::connected,network,rawInput)
             service=endpoint;own(endpoint)
             try {endpoint.run()}finally{endpoint.close();service=null};return@coroutineScope
         }
@@ -171,7 +171,17 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
         val reader=async(Dispatchers.IO) {read(input)}
         try {
             writes.withLock {
-                config.list("open_commands").forEachIndexed {index, entry -> command(entry,index+1) }
+                config.list("open_commands").forEachIndexed {index, entry ->
+                    try {command(entry,index+1)} catch(error:IllegalStateException) {
+                        if(index!=0 || config.protocol!="KISS" || !config.flag("kiss_exit_on_close") ||
+                            error.message?.startsWith("Startup command 1 timed out")!=true)throw error
+                        // Older releases could leave a managed TNC in KISS. Recover before retrying console setup once.
+                        trace("No command prompt; trying managed KISS exit before one startup retry")
+                        raw(byteArrayOf(0xc0.toByte(),0xff.toByte(),0xc0.toByte()))
+                        delay(config.number("command_delay_ms").toLong())
+                        command(entry,index+1)
+                    }
+                }
                 if(config.protocol=="AGW" && config.text("agw_user").isNotEmpty()) {
                     val credentials=ByteArray(510)
                     config.text("agw_user").toByteArray(Charsets.US_ASCII).copyInto(credentials,0)
@@ -199,7 +209,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
         try {
             // Custom commands and prompts may contain credentials. Report their position and outcome.
             if(startupStep!=null) trace("Startup command $startupStep · "+if(waiting==null) "write only" else "wait for configured response")
-            raw(parts[0].toByteArray(Charsets.US_ASCII))
+            raw(tncCommandBytes(parts[0]))
             if(waiting!=null) {
                 val timeoutMs=config.number("command_timeout_ms").toLong()
                 val matched=withTimeoutOrNull(timeoutMs) {waiting.await(); true} ?: false
@@ -262,6 +272,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             }
             if(size<0) return
             val bytes=buffer.copyOf(size)
+            if(config.flag("monitor_raw"))rawInput(rawInputText(bytes))
             if(config.protocol=="AGW" || isKiss() && (ready || expected==null))
                 decoder?.receive(bytes)?.forEach {received(it)}
             if(!isKiss() && config.protocol!="AGW" || !ready || expected!=null) bytes.forEach {byte->
@@ -275,11 +286,11 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
                         val value=if('>' !in original && '$' in original) "$"+original.substringAfter('$') else original
                         if(config.protocol=="Weather") {
                             (UltimeterWeather.decode(config.text("service_call").ifBlank {"LOCAL"},value,System.currentTimeMillis()) ?: AprsObservations.weather(value,System.currentTimeMillis()))?.let(weather)
-                        } else if(value.startsWith('$') && (config.protocol=="NMEA" || config.flag("provides_nmea"))) {
+                        } else if(value.startsWith('$') && (config.protocol in PortPreferences.gpsProtocols || config.flag("provides_nmea"))) {
                             diagnostics.accept(value,System.currentTimeMillis())?.let {gpsSky.value=it}
                             val fix=gps.accept(value,System.currentTimeMillis())
                             if(fix!=null) nmea(GpsReading(fix,true,"GPS fix")) else if(!gps.valid) nmea(GpsReading(detail="No GPS fix"))
-                        } else if(config.protocol!="NMEA") {
+                        } else if(config.protocol !in PortPreferences.gpsProtocols) {
                             val legacy=text.accept(RadioPacket.decodeMonitorText(value))
                             val parsed=if(config.protocol=="TEXT") decoder?.receive((value+"\n").toByteArray(Charsets.ISO_8859_1))?.firstOrNull() else null
                             (parsed ?: legacy)?.let {received(it)}
@@ -292,8 +303,16 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
     }
     suspend fun shutdown() {
         synchronized(lifecycle) {stopped=true;ready=false}
-        val closing=scope.launch(Dispatchers.IO) {writes.withLock {if(output!=null) config.list("close_commands").forEach {command(it)}}}
-        try {withTimeoutOrNull(2000) {closing.join()}}
+        val closing=scope.async(Dispatchers.IO) {writes.withLock {if(output!=null) {
+            if(isKiss() && config.flag("kiss_exit_on_close") && !hasKissExit(config.list("close_commands"))) {
+                raw(byteArrayOf(0xc0.toByte(),0xff.toByte(),0xc0.toByte()))
+                trace("KISS exit command sent")
+                delay(config.number("command_delay_ms").toLong())
+            }
+            config.list("close_commands").forEach {command(it)}
+        }}}
+        try {withTimeoutOrNull(2000) {closing.await()}}
+        catch(error:Exception) {if(error is CancellationException)throw error;trace("Port close command failed")}
         finally {close()}
     }
     override fun close() {

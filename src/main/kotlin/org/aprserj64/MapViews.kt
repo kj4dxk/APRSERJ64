@@ -31,7 +31,7 @@ internal fun mapSettings(model:AppModel,values:Properties=model.settings)=Proper
 }
 internal fun mapConfigurationKey(model:AppModel,values:Properties=model.settings)=mapSettings(model,values).let {p->
  p.stringPropertyNames().filter {
-  (it.startsWith("map.") && it!=ServicePreferences.TILE_RESOLUTION_KEY && it!="map.basic_renderer") || it in setOf("latitude","longitude",NetworkResource.MAP_TILES.key)
+  (it.startsWith("map.") && it!=ServicePreferences.TILE_RESOLUTION_KEY && it!="map.basic_renderer" && !it.startsWith("map.home_") && !it.startsWith("map.last_")) || it in setOf("latitude","longitude",NetworkResource.MAP_TILES.key)
  }.associateWith {p.getProperty(it)}
 }
 internal fun trailJson(points:List<AprsFix>,maximumGapKm:Int):String {
@@ -77,7 +77,7 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
  var prediction by remember {mutableStateOf(preferences.getProperty("tactical.dead_reckoning").toBoolean())}
  var error by remember {mutableStateOf("")}
  Window(icon=AppIcon.window,onCloseRequest=dismiss,title=call,state=rememberWindowState(width=900.dp,height=700.dp)) {
-  MaterialTheme(colors=applicationColors(model)) {androidx.compose.material.Surface {Column(Modifier.fillMaxSize()) {
+  ApplicationTheme(model) {androidx.compose.material.Surface {Column(Modifier.fillMaxSize()) {
    Row {HelpTextButton(UiHelp.action("View settings"),onClick={editing=!editing}){HelpText("View settings")};HelpText(call,Modifier.padding(12.dp))}
    if(stations.none {it.callsign==call}) HelpText("Waiting for a position from "+call)
    if(editing) {
@@ -93,10 +93,11 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
     }.onFailure {error=it.message?:"Check view settings"}}){HelpText("Save this view")}
     if(error.isNotEmpty())HelpText(error,color=MaterialTheme.colors.error)
    }
-   ProvideMapPresentationHost(host=rememberAwtComposeMapPresentationHost(window)) {
+   DesktopMapHost(window) {
     val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
     Row(Modifier.weight(1f).fillMaxWidth()) {
-    key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxHeight(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu,request=request,onCamera={camera=it},openLocation={location=true},onDetail={title,text->detail=title to text;details=true}) {}}
+     key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxHeight(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu,request=request,onCamera={camera=it},openLocation={location=true},onDetail={title,text->detail=title to text;details=true},openSources={sources=!sources}) {}}
+     if(sources) MapSourceManager(model,Modifier.width(350.dp).fillMaxHeight()){sources=false}
      if(location) LocationSearchPanel(model,Modifier.width(350.dp).fillMaxHeight(),draft,{camera?.center?.let {MapLocation(it.latitude,it.longitude)}},{point->request=StationMapRequest("","coordinates",(request?.id?:0)+1,point)}){location=false}
      if(details) MapDetailPanel(detail,Modifier.width(350.dp).fillMaxHeight()){details=false}
     }

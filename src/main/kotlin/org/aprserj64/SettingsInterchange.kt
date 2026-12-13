@@ -9,7 +9,7 @@ import org.tomlj.TomlTable
 /** Retain extensions from a sibling/newer desktop without reviving deleted known entries. */
 internal object SettingsInterchange {
     private val ownedLists=setOf(listOf("ports"),listOf("objects"),listOf("port_presets"),listOf("aprs","servers"))
-    private fun tree(value: Any): Any = when(value) {
+    internal fun tree(value: Any): Any = when(value) {
         is TomlTable -> value.keySet().associateWith { tree(checkNotNull(value.get(listOf(it)))) }
         is TomlArray -> (0 until value.size()).map {tree(value.get(it))}
         else -> value
@@ -52,7 +52,9 @@ internal object SettingsInterchange {
         val parsed=Toml.parse(generated)
         check(!parsed.hasErrors()) {"Cannot serialize desktop settings."}
         val merged=merge(original?.let(::tree),tree(parsed),emptyList()) as Map<*,*>
-        return buildString {
+        return serialize(merged)
+    }
+    internal fun serialize(merged:Map<*,*>):String = buildString {
             append("# APRSERJ desktop portable settings\n")
             fun table(entries: Map<*,*>, path: List<String>) {
                 entries.filterValues {it !is Map<*,*> && !(it is List<*> && it.isNotEmpty() && it.all {item->item is Map<*,*>})}.forEach {(name,value)->
@@ -69,5 +71,4 @@ internal object SettingsInterchange {
             }
             table(merged,emptyList())
         }.also { check(!Toml.parse(it).hasErrors()) {"Cannot serialize portable settings extensions."} }
-    }
 }

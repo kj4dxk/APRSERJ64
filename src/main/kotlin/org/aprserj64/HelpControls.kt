@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
  fontSize:TextUnit=TextUnit.Unspecified,fontWeight:FontWeight?=null,fontFamily:FontFamily?=null,
  textAlign:TextAlign?=null,maxLines:Int=Int.MAX_VALUE,overflow:TextOverflow=TextOverflow.Clip,
  style:TextStyle=LocalTextStyle.current,help:String=UiHelp.indicator(text)) =
- org.aprserjui.HelpText(text,modifier,color,fontSize,fontWeight,fontFamily,textAlign,maxLines,overflow,style,help)
+ org.aprserjui.HelpText(text,modifier,color,fontSize,fontWeight,fontFamily,textAlign,maxLines,overflow,style,help,highContrast=LocalHighContrast.current)
 
 @Composable internal fun HelpButton(help:String,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true,
  contentPadding:PaddingValues=ButtonDefaults.ContentPadding,fill:Boolean=false,content:@Composable RowScope.()->Unit) =

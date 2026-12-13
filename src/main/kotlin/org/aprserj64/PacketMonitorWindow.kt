@@ -19,7 +19,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class PacketStream(val port: String, val direction: String) {
-    val title get()=when(direction){"ALL"->"$port traffic";"RX"->"$port received";"LOG"->"$port connection log";else->"$port sent"}
+    val title get()=when(direction){"ALL"->"$port traffic";"RAW"->"$port raw input";"RX"->"$port received";"LOG"->"$port connection log";else->"$port sent"}
     fun matches(entry: TrafficEntry)=entry.port==port && (direction=="ALL" || entry.direction==direction)
 }
 
@@ -51,7 +51,7 @@ data class PacketStream(val port: String, val direction: String) {
                     HelpTextButton(UiHelp.action("Open packet stream"),onClick={menu=true}) {HelpText("Open packet stream")}
                     DropdownMenu(menu,{menu=false}) {
                         (listOf("APRS-IS")+savedPorts).distinct().forEach {port->
-                            listOf("ALL","RX","TX","LOG").forEach {direction->
+                            listOf("ALL","RX","TX","LOG","RAW").forEach {direction->
                                 val selected=PacketStream(port,direction)
                                 HelpMenuItem(UiHelp.action(selected.title),onClick={menu=false;openStream(selected)}) {HelpText(selected.title)}
                             }
@@ -87,7 +87,7 @@ data class PacketStream(val port: String, val direction: String) {
 @Composable fun PacketMonitorWindow(model:AppModel,stream:PacketStream?=null,offset:Int=0,openStream:((PacketStream)->Unit)?=null,dismiss:()->Unit) {
  val bounds=remember {windowBounds(900,700,offset)}
  Window(icon=AppIcon.window,onCloseRequest=dismiss,title="Packet monitor",state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
-  MaterialTheme(colors=applicationColors(model)) {Surface {PacketMonitorPanel(model,Modifier.fillMaxSize(),stream,openStream,dismiss)}}
+  ApplicationTheme(model) {Surface {PacketMonitorPanel(model,Modifier.fillMaxSize(),stream,openStream,dismiss)}}
  }
 }
 @Composable private fun SelectionContainerCompat(text: String) {

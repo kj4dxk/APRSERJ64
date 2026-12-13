@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package org.aprserj64
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.material.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -20,15 +21,21 @@ import java.util.Locale
  val preferences=remember(revision) {Properties().apply {putAll(model.settings)}}
  val units=DisplayUnits.from(preferences)
  val weather by model.archive.weather.collectAsState()
+ val telemetry by model.archive.telemetry.collectAsState()
+ val definitions by model.archive.definitions.collectAsState()
  val scope=rememberCoroutineScope()
  var call by remember(selected) {mutableStateOf(selected.orEmpty())}
  var feedback by remember {mutableStateOf("")}
- val station=stations.firstOrNull {it.callsign==call}
+ val beacon by model.beaconState.collectAsState()
+ val position=stationDetailPosition(call,model.account.value.ifBlank {preferences.getProperty("callsign")},stations,preferences,beacon.position,System.currentTimeMillis())
+ val station=position?.station
+ val positionDescription=position?.description.orEmpty()
  fun save(key:String,value:String) {feedback=if(model.updateFeature(key,value)) "Saved" else "Unable to save; check values"}
  if(feedback.isNotBlank())HelpText(feedback,color=MaterialTheme.colors.primary)
  when(page) {
   "Station"->{
    HelpField(UiHelp.field("Station or object"),call,{call=it.uppercase()},label={HelpText("Station or object")},singleLine=true)
+   StationObservationDetails(stationObservations(call,preferences,weather,telemetry,definitions))
    var nickname by remember(call,revision) {mutableStateOf(TacticalPreferences.aliases(preferences)[call].orEmpty())}
    HelpField(UiHelp.field("Local nickname"),nickname,{nickname=it},label={HelpText("Local nickname")},singleLine=true,modifier=Modifier.fillMaxWidth(),fill=true)
    HelpButton(UiHelp.action("Save nickname"),onClick={
@@ -39,8 +46,9 @@ import java.util.Locale
    HelpText("Nicknames change your display; messages still use the callsign.")
    if(station==null)HelpText("Waiting for a position from this station") else {
     val details=AprsSpatial.details(station)
-    HelpText(stationLabel(station,preferences,weather[call]),fontSize=20.sp)
-    HelpText("${MapLocation(station.latitude,station.longitude).display()} · received ${displayTime(station.heardAtMillis)}")
+    Row {Image(StationSymbols.bitmap(station.symbolTable,station.symbol,36),null,Modifier.size(36.dp));HelpText(stationLabel(station,preferences,weather[call]),fontSize=20.sp)}
+    HelpText("${MapLocation(station.latitude,station.longitude).display()} · ${positionDescription.lowercase()}"+if(positionDescription=="Received position") " ${displayTime(station.heardAtMillis)}" else "")
+    if(call!=model.account.value)HelpText(navigationSummary(model,station),fontSize=18.sp)
     HelpText(station.comment)
     details.course?.let {HelpText("Course: %.0f°".format(Locale.US,it))}
     details.coverage?.let {HelpText("Estimated ${if(it.strength==null) "radio coverage" else "DF contour"}: ${units.distance(it.radiusMeters)}")}

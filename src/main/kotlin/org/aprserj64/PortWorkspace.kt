@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,7 +33,7 @@ private val WorkspaceBackground: Color @Composable get() = MaterialTheme.colors.
 private val WorkspacePanel: Color @Composable get() = MaterialTheme.colors.surface
 private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSurface.copy(alpha = 0.72f)
 
-@Composable fun PortWorkspaceWindow(model: AppModel, dismiss: ()->Unit) {
+@Composable fun PortWorkspaceWindow(model: AppModel,onMonitor:(String)->Unit={}, dismiss: ()->Unit) {
     var draft by remember {mutableStateOf(PortWorkspaceDraft(model.settings,model.ports,model.entities))}
     var selected by remember {mutableStateOf(draft.devices.firstOrNull()?.id)}
     var page by remember {mutableStateOf("Wiring")}
@@ -41,6 +42,7 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
     var wizard by remember {mutableStateOf(false)}
     var confirm by remember {mutableStateOf<String?>(null)}
     var failure by remember {mutableStateOf("")}
+    var browseXml by remember {mutableStateOf(false)}
     val statuses by model.portStatuses.collectAsState()
     val isState by model.state.collectAsState()
     val demo by model.demo.collectAsState()
@@ -48,10 +50,10 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
     val issues=draft.issues()
     LaunchedEffect(port?.id,port?.protocol) {if(port?.protocol !in rawRadioProtocols) wiring=false}
     fun close() {if(draft.dirty) confirm="close" else dismiss()}
-    Window(icon=AppIcon.window,onCloseRequest={close()},title="Ports & connections — APRSERJ64",
+    Window(icon=AppIcon.window,onCloseRequest={close()},onPreviewKeyEvent={if(it.type==KeyEventType.KeyDown && it.key==Key.Escape){close();true}else false},title="Ports & connections — APRSERJ64",
         state=rememberWindowState(placement=WindowPlacement.Maximized,width=1500.dp,height=940.dp)) {
-        MaterialTheme(colors=applicationColors(model)) {
-            Surface(Modifier.fillMaxSize()) {Column(Modifier.fillMaxSize()) {
+        ApplicationTheme(model) {
+            Surface(Modifier.fillMaxSize().onPreviewKeyEvent {if(it.type==KeyEventType.KeyDown && it.key==Key.Escape){close();true}else false}) {Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(24.dp,16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column {HelpText("Ports & connections",fontSize=25.sp,fontWeight=FontWeight.Bold)
                         HelpText(if(draft.dirty) "Unsaved changes · connections change when you Apply" else "Saved configuration · live port status",color=WorkspaceMuted,fontSize=12.sp)}
@@ -60,11 +62,20 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
                     HelpTextButton(UiHelp.action("Redo"),onClick={draft.redo();failure="";wiring=false;if(draft.devices.none {it.id==selected}) selected=draft.devices.firstOrNull()?.id},enabled=draft.canRedo) {HelpText("Redo")}
                     HelpTextButton(UiHelp.action("Reload saved"),onClick={if(draft.dirty) confirm="reload" else {draft=PortWorkspaceDraft(model.settings,model.ports,model.entities);selected=draft.devices.firstOrNull()?.id}}) {HelpText("Reload saved")}
                     Spacer(Modifier.width(12.dp))
-                    HelpTextButton("Import supported radio connections from APRSIS32 XML into this draft. Review the ports before Apply.",onClick={
-                        val picker=javax.swing.JFileChooser().apply {dialogTitle="Import APRSIS32 radio ports"}
-                        if(picker.showOpenDialog(null)==javax.swing.JFileChooser.APPROVE_OPTION) {
+                    HelpTextButton("Import supported radio connections from APRSIS32 XML into this draft. Review the ports before Apply.",onClick={browseXml=!browseXml}) {HelpText("Import XML…")}
+                    HelpButton(UiHelp.action("+ Add port"),onClick={wizard=true},enabled=draft.devices.size<32) {HelpText("+ Add port")}
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
+                    listOf("Wiring","Object routes","Radio limits").forEach {tab->
+                        HelpTextButton(UiHelp.action(tab),onClick={page=tab;wiring=false}) {HelpText(tab,color=if(page==tab) wireColors.receive else WorkspaceMuted,fontWeight=if(page==tab) FontWeight.Bold else FontWeight.Normal)}
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if(page=="Wiring") {HelpCheckbox(UiHelp.action("Show all wires"),showAll,{showAll=it});HelpText("Show all wires",fontSize=12.sp)}
+                }
+                if(browseXml) InlineFileBrowser(setOf("xml"),selected={file->
+                    browseXml=false
                             try {
-                                val result=readLegacyPorts(picker.selectedFile.toPath())
+                                val result=readLegacyPorts(file)
                                 require(draft.devices.size+result.ports.size<=32){"At most 32 ports can be configured"}
                                 require(draft.objects.size+result.objects.count {p->draft.objects.none {it["name"]==p.getProperty("name")}}<=32){"At most 32 objects can be configured"}
                                 draft.change {
@@ -76,22 +87,12 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
                                 failure="Imported ${result.ports.size} ports and ${result.objects.size} objects into the draft. Review device paths and routing, then Apply."+
                                     if(result.skipped.isEmpty()) "" else " Skipped entries need manual setup: "+result.skipped.joinToString()
                             } catch(e:Exception){failure=e.message?:"Unable to import radio ports"}
-                        }
-                    }) {HelpText("Import XML…")}
-                    HelpButton(UiHelp.action("+ Add port"),onClick={wizard=true},enabled=draft.devices.size<32) {HelpText("+ Add port")}
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
-                    listOf("Wiring","Object routes","Radio limits").forEach {tab->
-                        HelpTextButton(UiHelp.action(tab),onClick={page=tab;wiring=false}) {HelpText(tab,color=if(page==tab) wireColors.receive else WorkspaceMuted,fontWeight=if(page==tab) FontWeight.Bold else FontWeight.Normal)}
-                    }
-                    Spacer(Modifier.weight(1f))
-                    if(page=="Wiring") {HelpCheckbox(UiHelp.action("Show all wires"),showAll,{showAll=it});HelpText("Show all wires",fontSize=12.sp)}
-                }
+                },dismiss={browseXml=false})
                 Divider()
                 if(failure.isNotBlank()) HelpText(failure,Modifier.fillMaxWidth().background(MaterialTheme.colors.error.copy(alpha=0.18f)).padding(12.dp))
                 if(issues.isNotEmpty()) HelpText(issues.take(3).joinToString("\n"),Modifier.fillMaxWidth().background(wireColors.send.copy(alpha=0.15f)).padding(12.dp),fontSize=13.sp)
                 if(draft.values["position.source"] in listOf("gps_serial","gps_tcp","gpsd")) Row(Modifier.padding(horizontal=24.dp),verticalAlignment=Alignment.CenterVertically) {
-                    HelpText("Your GPS currently uses the earlier connection settings.",fontSize=12.sp,color=WorkspaceMuted)
+                    HelpText("Active GPS source: ${when(draft.values["position.source"]) {"gps_serial" -> draft.values["position.serial_port"].orEmpty().ifBlank {"Auto-detect serial device"}; "gps_tcp" -> draft.values["position.gps_endpoint"]; else -> draft.values["position.gpsd_endpoint"]}}",fontSize=12.sp,color=WorkspaceMuted)
                     HelpTextButton(UiHelp.action("Show it as a port"),onClick={selected=draft.importLegacyGps();page="Wiring"},enabled=draft.devices.size<32) {HelpText("Show it as a port")}
                 }
                 when(page) {
@@ -115,16 +116,20 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
                         }
                         Divider(Modifier.fillMaxHeight().width(1.dp))
                         Box(Modifier.width(390.dp).fillMaxHeight().background(WorkspacePanel)) {
-                            if(port!=null) PortInspector(draft,port,statuses.firstOrNull {it.name==draft.savedName(port.id)},
-                                {selected=draft.duplicate(port)}, {draft.remove(port.id);selected=draft.devices.firstOrNull()?.id;wiring=false},
-                                {wiring=!wiring}, {page="Object routes"},model::queryModem) {
-                                    if(!draft.dirty && draft.matchesBaseline(model.settings,model.ports,model.entities)) {
+                            if(port!=null) key(port.id) {PortInspector(draft,port,statuses.firstOrNull {it.name==draft.savedName(port.id)},
+                                {selected=draft.duplicate(port)}, {draft.remove(port.id,pauseGps=true);selected=draft.devices.firstOrNull()?.id;wiring=false},
+                                {wiring=!wiring}, {page="Object routes"},model::queryModem,{onMonitor(draft.savedName(port.id)?:port.name)}) {
+                                    if(!draft.dirty) {
                                         draft.set(port.id,"enabled",(!port.enabled).toString())
-                                        if(draft.issues().isEmpty() && model.savePreferences(draft.values.properties(),draft.objectProperties(),draft.portProperties())) draft.markSaved()
-                                        else {failure=draft.issues().firstOrNull() ?: model.error.value;draft.undo()}
+                                        try {
+                                            val merged=draft.valuesForApply(model.settings,model.ports,model.entities)
+                                            if(draft.issues().isEmpty() && model.savePreferences(merged,draft.objectProperties(),draft.portProperties())) {
+                                                val name=port.name;draft=PortWorkspaceDraft(model.settings,model.ports,model.entities);selected=draft.devices.firstOrNull {it.name==name}?.id
+                                            } else {failure=draft.issues().firstOrNull() ?: model.error.value;draft.undo()}
+                                        } catch(e:IllegalArgumentException) {failure=e.message.orEmpty();draft.undo()}
                                     }
                                 }
-                            else HelpText("Select a port",Modifier.padding(24.dp))
+                            } else HelpText("Select a port",Modifier.padding(24.dp))
                         }
                     }
                     "Object routes"->ObjectRoutes(draft,Modifier.weight(1f).fillMaxWidth())
@@ -139,9 +144,15 @@ private val WorkspaceMuted: Color @Composable get() = MaterialTheme.colors.onSur
                     HelpText("${draft.devices.size} ports · ${draft.objects.size} objects",color=WorkspaceMuted,modifier=Modifier.weight(1f))
                     HelpTextButton(UiHelp.action("Close"),onClick={close()}) {HelpText("Close")}
                     HelpButton(UiHelp.action("Apply changes"),onClick={
-                        if(!draft.matchesBaseline(model.settings,model.ports,model.entities)) failure="Settings changed in another window. Reload saved settings before applying this draft."
-                        else if(model.savePreferences(draft.values.properties(),draft.objectProperties(),draft.portProperties())) {draft.markSaved();failure="";wiring=false}
-                        else failure="Could not apply. Check the listed settings and that the application folder is writable."
+                        try {
+                            val name=port?.name
+                            val merged=draft.valuesForApply(model.settings,model.ports,model.entities)
+                            if(model.savePreferences(merged,draft.objectProperties(),draft.portProperties())) {
+                                draft=PortWorkspaceDraft(model.settings,model.ports,model.entities)
+                                selected=draft.devices.firstOrNull {it.name==name}?.id ?: draft.devices.firstOrNull()?.id
+                                failure="";wiring=false
+                            } else failure="Could not apply. Check the listed settings and folder write access."
+                        } catch(e:IllegalArgumentException) {failure=e.message.orEmpty()}
                     },enabled=draft.dirty && issues.isEmpty()) {HelpText("Apply changes")}
                 }
             } }
@@ -221,7 +232,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
                 curve(servicePoint(1,18),servicePoint(2,-8),palette.receive,true,bend=810.dp.toPx(),endLeft=true)
                 curve(servicePoint(2,8),servicePoint(1,28),palette.send,true,bend=835.dp.toPx(),endLeft=true)
             }
-            draft.devices.forEachIndexed {index,p->
+            draft.devices.forEachIndexed {index,p->key(p.id) {
                 val status=statuses.firstOrNull {it.name==draft.savedName(p.id)}
                 val target=wiring && p.canTransmit && p.protocol in rawRadioProtocols
                 Surface(Modifier.offset(20.dp,(26+index*116).dp).size(250.dp,100.dp).clickable(enabled=!wiring || target) {select(p)},
@@ -234,6 +245,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
                         if(status!=null) HelpText("RX ${status.received} · TX ${status.transmitted}",fontSize=10.sp,color=WorkspaceMuted)
                     }
                 }
+            }
             }
             services.forEachIndexed {index,title->
                 Surface(Modifier.offset(490.dp,(serviceTop+index*122).dp).size(280.dp,110.dp),shape=RoundedCornerShape(12.dp),color=WorkspacePanel) {
@@ -302,7 +314,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
     }}
     val transport=values["transport"].orEmpty()
     LaunchedEffect(transport) {if(transport in PortPreferences.comTransports) refresh()}
-    if(values["protocol"]=="AGW" || values["protocol"] in PortPreferences.services) HelpText("TCP connection",color=WorkspaceMuted)
+    if(values["protocol"]=="AGW" || values["protocol"]=="GPSD" || values["protocol"] in PortPreferences.services) HelpText("TCP connection",color=WorkspaceMuted)
     else {
         val labels=linkedMapOf("serial" to "USB / COM serial","spp" to "Bluetooth Classic SPP (COM)","tcp" to "TCP")
         if(values["protocol"]=="Simply(KISS)") labels["ble"]="Bluetooth LE KISS"
@@ -393,17 +405,18 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
     }
 }
 
-@Composable private fun PortInspector(draft: PortWorkspaceDraft,port: PortDraft,status: PortStatus?,duplicate: ()->Unit,remove: ()->Unit,wire: ()->Unit,objects: ()->Unit,queryModem: suspend (String)->Boolean,toggleConnection: ()->Unit) {
+@Composable private fun PortInspector(draft: PortWorkspaceDraft,port: PortDraft,status: PortStatus?,duplicate: ()->Unit,remove: ()->Unit,wire: ()->Unit,objects: ()->Unit,queryModem: suspend (String)->Boolean,monitor:()->Unit,toggleConnection: ()->Unit) {
     var rename by remember(port.id) {mutableStateOf(false)}
     var name by remember(port.id) {mutableStateOf(port.name)}
     var delete by remember(port.id) {mutableStateOf(false)}
     var advanced by remember(port.id) {mutableStateOf(false)}
     var rules by remember(port.id) {mutableStateOf(false)}
     var previewPk88 by remember(port.id) {mutableStateOf(false)}
-    var profileChange by remember(port.id) {mutableStateOf<String?>(null)}
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {HelpText(port.name,Modifier.weight(1f),fontSize=21.sp,fontWeight=FontWeight.Bold);HelpTextButton(UiHelp.action("Rename"),onClick={name=port.name;rename=true}) {HelpText("Rename")}}
-        ChoiceField("Profile",port.protocol,PortPreferences.protocols) {if(it!=port.protocol) profileChange=it}
+        ChoiceField("Profile",port.protocol,PortPreferences.protocols) {if(it!=port.protocol) draft.profile(port,it)}
+        HelpTextButton("Show received packets, connection logs and raw input for this port",onClick=monitor){HelpText("Monitor this port")}
+        RouteSwitch("Capture raw input","Record incoming bytes even when no APRS packet can be decoded. Apply to start or stop capture.",port.values["monitor_raw"]=="true") {draft.set(port.id,"monitor_raw",it.toString())}
         if(status!=null) PortDiagnostics(status,queryModem)
         if(port.values["transport"] in PortPreferences.comTransports && port.protocol in PortPreferences.kissProtocols) {
             val preset=PortPreferences.defaults(PortPreferences.PK88)
@@ -470,7 +483,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
         Divider(Modifier.padding(vertical=6.dp))
         HelpTextButton(UiHelp.action(if(advanced) "Hide advanced settings" else "Advanced device settings"),onClick={advanced=!advanced}) {HelpText(if(advanced) "Hide advanced settings" else "Advanced device settings")}
         if(advanced) {
-            PortPreferences.fields.filter {it.key in listOf("provides_nmea","no_gate_me","passall","gate_calls","gate_objects","gate_filter","service_input","service_peers","service_max_clients","service_filter","service_call","agw_user","agw_password","open_commands","close_commands","command_prompt","command_timeout_ms","command_delay_ms","transmit_per_minute","minimum_transmit_ms","kiss_txdelay","kiss_persistence","kiss_slot","kiss_tail","kiss_duplex")}
+            PortPreferences.fields.filter {it.key in listOf("kiss_exit_on_close","monitor_raw","provides_nmea","no_gate_me","passall","gate_calls","gate_objects","gate_filter","service_input","service_peers","service_max_clients","service_filter","service_call","agw_user","agw_password","open_commands","close_commands","command_prompt","command_timeout_ms","command_delay_ms","transmit_per_minute","minimum_transmit_ms","kiss_txdelay","kiss_persistence","kiss_slot","kiss_tail","kiss_duplex")}
                 .filter {port.radio || it.key in listOf("open_commands","close_commands","command_prompt","command_timeout_ms","command_delay_ms")}
                 .filter {it.key!="provides_nmea" || port.protocol in PortPreferences.nmeaProtocols}
                 .forEach {f->WorkspaceField(f,port.values[f.key].orEmpty()) {draft.set(port.id,f.key,it)}}
@@ -481,10 +494,15 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
         HelpField(UiHelp.field("Name"),name,{name=it},label={HelpText("Name")},singleLine=true)
         HelpText("GPS, object and digipeater references follow the new name.",Modifier.padding(top=12.dp),fontSize=12.sp)
     }},confirmButton={HelpTextButton(UiHelp.action("Rename"),onClick={draft.rename(port.id,name.trim());rename=false},enabled=name.trim().isNotEmpty() && name.trim().length<=64 && draft.devices.none {it.id!=port.id && it.name==name.trim()}) {HelpText("Rename")}},dismissButton={HelpTextButton(UiHelp.action("Cancel"),onClick={rename=false}) {HelpText("Cancel")}})
-    if(delete) AlertDialog(onDismissRequest={delete=false},title={HelpText("Remove ${port.name}?")},text={HelpText("Its wires will be removed. Routes with no remaining output are disabled. If this is your GPS source, choose a replacement before applying. You can undo this change.")},confirmButton={HelpTextButton(UiHelp.action("Remove"),onClick={delete=false;remove()}) {HelpText("Remove")}},dismissButton={HelpTextButton(UiHelp.action("Keep port"),onClick={delete=false}) {HelpText("Keep port")}})
-    profileChange?.let {type->AlertDialog(onDismissRequest={profileChange=null},title={HelpText("Use $type?")},
-        text={HelpText("This loads the profile commands and route switches. Your port name, device address, transmit permission and RF paths are saved. Review the connection settings, then Apply.")},
-        confirmButton={HelpTextButton(UiHelp.action("Use profile"),onClick={draft.profile(port,type);profileChange=null}) {HelpText("Use profile")}},dismissButton={HelpTextButton(UiHelp.action("Cancel"),onClick={profileChange=null}) {HelpText("Cancel")}})}
+    if(delete) Surface(Modifier.fillMaxWidth(),border=BorderStroke(1.dp,MaterialTheme.colors.primary)) {
+        Column(Modifier.padding(12.dp)) {
+            HelpText("Remove ${port.name}?",fontWeight=FontWeight.Bold)
+            val gps=draft.values["position.source"]=="port" && draft.values["position.port_name"]==port.name
+            HelpText(if(gps) "Removing your selected GPS switches to fixed position and pauses beaconing. Confirm your fixed coordinates before enabling beacons. You can undo this change." else "Its wires will be removed. Routes with no remaining output are disabled. You can undo this change.")
+            Row {HelpTextButton("Confirm removal of ${port.name}",onClick={delete=false;remove()}) {HelpText(if(gps) "Remove GPS and pause beacons" else "Remove ${port.name}")}
+                HelpTextButton("Cancel removal",onClick={delete=false}) {HelpText("Keep port")}}
+        }
+    }
 }
 
 @Composable private fun DigiRules(port: PortDraft,change: (List<String>)->Unit) {
@@ -537,6 +555,7 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
 
 private fun profileDescription(protocol: String)=when(protocol) {
     "NMEA"->"A GPS receiver providing NMEA position sentences."
+    "GPSD"->"A GPSD service. The saved startup command requests NMEA position and satellite reports over TCP."
     "Simply(KISS)"->"A hardware or software TNC already operating in KISS mode."
     PortPreferences.PK88->"AEA PK-88 firmware that enters KISS directly with KISS ON."
     "KISS"->"A command-mode TNC that needs KISS initialization."
@@ -566,11 +585,11 @@ private fun profileDescription(protocol: String)=when(protocol) {
                     0->{
                     presets.forEach {preset->HelpOutlinedButton(UiHelp.action(preset.getProperty("name")),onClick={
                         values.clear();values.putAll(preset.entriesMap());values["name"]=draft.uniqueName(preset.getProperty("name"));values["enabled"]="true"
-                        useGps=values["protocol"]=="NMEA";step=1
+                        useGps=values["protocol"] in PortPreferences.gpsProtocols;step=1
                     },modifier=Modifier.fillMaxWidth(),fill=true) {HelpText(preset.getProperty("name"))}}
                     HelpText("Other device protocols",fontWeight=FontWeight.Bold)
                     PortPreferences.protocols.forEach {type->Surface(Modifier.fillMaxWidth().clickable {if(type!=protocol) {
-                        values.clear();values.putAll(PortPreferences.defaults(type).entriesMap());values["name"]=draft.uniqueName(if(type=="NMEA") "GPS" else if(type=="AGW") "AGW" else "VHF");useGps=type=="NMEA"
+                        values.clear();values.putAll(PortPreferences.defaults(type).entriesMap());values["name"]=draft.uniqueName(if(type in PortPreferences.gpsProtocols) "GPS" else if(type=="AGW") "AGW" else "VHF");useGps=type in PortPreferences.gpsProtocols
                     }},shape=RoundedCornerShape(10.dp),border=BorderStroke(if(protocol==type) 2.dp else 1.dp,if(protocol==type) wireColors.receive else Color(0xFF38505D))) {
                         Column(Modifier.padding(14.dp)) {HelpText(type,fontWeight=FontWeight.Bold);HelpText(profileDescription(type),fontSize=12.sp,color=WorkspaceMuted)}
                     }}
@@ -588,7 +607,7 @@ private fun profileDescription(protocol: String)=when(protocol) {
                         HelpText(if(values["transport"]=="serial") "${values["device"].orEmpty().ifBlank {"No serial device selected"}} · ${values["baud"]} baud" else values["endpoint"].orEmpty().ifBlank {"No TCP endpoint entered"},color=WorkspaceMuted)
                         RouteSwitch("Enable this port","The connection opens when you Apply the workspace.",values["enabled"]=="true") {values["enabled"]=it.toString()}
                         if(protocol=="NMEA" || values["provides_nmea"]=="true") RouteSwitch("Use as my GPS source","Select this device for position beacons.",useGps) {useGps=it}
-                        if(protocol!="NMEA") {
+                        if(protocol !in PortPreferences.gpsProtocols) {
                             RouteSwitch("RF → APRS-IS","Upload eligible packets heard by this radio.",values["rf_to_is"]=="true") {values["rf_to_is"]=it.toString()}
                             if(!receiveOnly) {
                                 RouteSwitch("Radio transmit","Enable outgoing packets on this port.",values["transmit"]=="true") {values["transmit"]=it.toString()}

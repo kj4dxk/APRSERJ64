@@ -12,9 +12,9 @@ import org.tomlj.Toml
 
 class SettingsStore(private val root: Path) {
     private val path = root.resolve("settings.toml")
-    private val document = if(Files.exists(path)) Toml.parse(path).also {
-        require(!it.hasErrors()) { "Invalid settings.toml; check TOML syntax." }
-    } else null
+    private val compatibility=SettingsCompatibility.read(path)
+    private val document=compatibility.document
+    internal val convertedLegacySettings get()=compatibility.original!=null
     val values = Properties().apply {
         if (document != null) {
             // Do not include file contents or parser error excerpts: they may contain the passcode.
@@ -84,7 +84,7 @@ class SettingsStore(private val root: Path) {
         PortPreferences.validateAll(values,ports,entities)
         ServicePreferences.validate(values)
         BeaconConfiguration(values,entities)
-        if(!Files.exists(path) || document?.get("aprs.servers")==null || document?.get("port_presets")==null ||
+        if(compatibility.original!=null || !Files.exists(path) || document?.get("aprs.servers")==null || document?.get("port_presets")==null ||
             (BeaconPreferences.fields+ServicePreferences.fields+PortPreferences.global+OperatingPreferences.fields+FeaturePreferences.fields).any {document?.get(it.key)==null}) save()
     }
     fun save() {
@@ -129,7 +129,10 @@ class SettingsStore(private val root: Path) {
             }
         val temp = Files.createTempFile(root, ".settings-", ".tmp")
         try {
-            Files.writeString(temp, SettingsInterchange.preserve(document, completeContents))
+            // All schema and connection validation above has succeeded. Preserve the exact old bytes before replacing them.
+            compatibility.backup(path)
+            val schema=(document?.get("desktop.schema_version") as? Long ?: 1L).coerceAtLeast(1L)
+            Files.writeString(temp, SettingsInterchange.preserve(document, completeContents+"\n[desktop]\nschema_version = $schema\n"))
             try { Files.move(temp, path, ATOMIC_MOVE, REPLACE_EXISTING) }
             catch (_: AtomicMoveNotSupportedException) { Files.move(temp, path, REPLACE_EXISTING) }
         } finally { Files.deleteIfExists(temp) }

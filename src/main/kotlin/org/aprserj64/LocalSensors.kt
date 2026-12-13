@@ -40,7 +40,7 @@ object LocalSensors {
  private fun zone(model:AppModel) = if(model.settings.getProperty("weatherstation.wxnow_zone")=="utc") "UTC" else ZoneId.systemDefault().id
  fun checkWeatherInput(model:AppModel,now:Long):String {
   val sample=weatherSample(model,now)
-  return "Weather input valid · observation "+java.time.Instant.ofEpochMilli(sample.time)+" · wxnow clock setting "+zone(model)
+  return "Weather input valid · "+model.settings.getProperty("weatherstation.report_type")+" report · observation "+java.time.Instant.ofEpochMilli(sample.time)+" · wxnow clock setting "+zone(model)
  }
  private fun weatherSample(model:AppModel,now:Long): AprsWeather = try { readWeatherSample(model,now) }
  catch(error: Exception) { throw IllegalArgumentException(weatherInputLocation(model)+" · "+(error.message ?: "Invalid weather input"),error) }
@@ -58,10 +58,22 @@ object LocalSensors {
  fun weather(model:AppModel,now:Long):String {
   val weather=weatherSample(model,now)
   val p=model.settings
-  val c=WxNow.weatherFields(weather)
   val position=model.beaconState.value.position?.takeIf {it.current}?:error("Weather needs a current position")
-  val name=p.getProperty("weatherstation.object")
-  return if(name.isBlank())BeaconPackets.position(model.account.value,position,model.stationBeaconFormat(BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false,messaging=p.getProperty("beacon.messaging","true").toBoolean()),now),c)
-   else BeaconPackets.entity(model.account.value,name,false,true,position,model.stationBeaconFormat(BeaconFormat(table='/',symbol='_',courseSpeed=false,altitude=false,messaging=p.getProperty("beacon.messaging","true").toBoolean()),now),c)
+  val name=if(p.getProperty("weatherstation.report_type")=="object")p.getProperty("weatherstation.object").also {require(it.isNotBlank()) {"Enter the remote weather object's name, or select station weather reports"}} else ""
+  return weatherPacket(weatherStationCall(p,model.account.value),position,weather,name) {format->model.stationBeaconFormat(format.copy(messaging=p.getProperty("beacon.messaging","true").toBoolean()),now)}
  }
+}
+
+internal fun weatherPacket(call:String,position:BeaconPosition,weather:AprsWeather,name:String="",formatForActivity:(BeaconFormat)->BeaconFormat={it}):String {
+ // Presence overlays used by ordinary position beacons must not change the standard WX symbol table.
+ val format=formatForActivity(BeaconFormat(table='/',symbol='_',timestamp=BeaconTimestamp.DHM,compressed=false,courseSpeed=false,altitude=false)).copy(table='/',symbol='_')
+ val fields=WxNow.weatherFields(weather)
+ return if(name.isBlank())BeaconPackets.position(call,position,format,fields)
+ else BeaconPackets.entity(call,name,false,true,position,format,fields)
+}
+
+internal fun weatherStationCall(settings:java.util.Properties,account:String):String {
+ val call=settings.getProperty("weatherstation.callsign","").trim().uppercase().ifBlank {account}
+ require(AprsProtocol.validCallsign(call) && call.substringBefore('-')==account.substringBefore('-')) {"Use your station callsign with an optional weather SSID"}
+ return call
 }

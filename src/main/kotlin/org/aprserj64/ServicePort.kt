@@ -9,7 +9,7 @@ import org.aprsfoundation.core.*
 
 /** Non-RF endpoints. Their input never populates RF heard tables or digipeats. */
 internal class ServicePort(private val config:PortConfig,private val scope:CoroutineScope,
- private val receive:suspend (RadioPacket)->Unit,private val connected:(String)->Unit,private val network:NetworkRoutes=NetworkRoutes()):AutoCloseable {
+ private val receive:suspend (RadioPacket)->Unit,private val connected:(String)->Unit,private val network:NetworkRoutes=NetworkRoutes(),private val rawInput:(String)->Unit={}):AutoCloseable {
  private var listener:AutoCloseable?=null
  private class Peer(val output:OutputStream) {val queue=Channel<ByteArray>(128);@Volatile var filter:PacketFilter?=null;@Volatile var call="";val gated=ConcurrentHashMap<String,Long>();val associated=ConcurrentHashMap<String,Long>()}
  private val clients=ConcurrentHashMap<Socket,Peer>()
@@ -41,12 +41,15 @@ internal class ServicePort(private val config:PortConfig,private val scope:Corou
     val filter=config.text("service_filter").trim().let {if(it.isEmpty()) "" else " filter $it"}
     output.write("user ${config.text("service_call")} pass -1 vers APRSERJ ${AppVersion.value}$filter\r\n".toByteArray(Charsets.US_ASCII));output.flush()
     connected("APRS-IS feed receiving only")
-    val decoder=AprsTnc(AprsTnc.Protocol.TNC2,0);val buffer=ByteArray(1024)
+    val decoder=AprsIsLineDecoder(512);val buffer=ByteArray(1024)
     while(currentCoroutineContext().isActive) {
      val count=try {socket.getInputStream().read(buffer)} catch(_:SocketTimeoutException){continue}
       catch(error:SocketException){if(socket.isClosed || !currentCoroutineContext().isActive)break else throw error}
      if(count<0)break
-     decoder.receive(buffer.copyOf(count)).forEach {accept(it)}
+     if(config.flag("monitor_raw"))rawInput(rawInputText(buffer.copyOf(count)))
+     for(i in 0 until count) decoder.accept(buffer[i].toInt() and 255)?.let {line->
+      RadioPacket.parse(line,receiveOnly=true)?.let {accept(it)}
+     }
     }
    }
    "CWOP"->{

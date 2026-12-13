@@ -91,7 +91,7 @@ class TacticalIntegrationTest {
       found
      }
      val station=assertNotNull(AprsProtocol.parse(reply,1000));assertEquals("HOSP",station.callsign);assertEquals(35.0,station.latitude)
-     assertTrue(model.portStatuses.value.isEmpty())
+     assertEquals(listOf("Station APRS-IS"),model.portStatuses.value.map {it.name})
     }
    }
   }

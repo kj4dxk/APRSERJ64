@@ -33,11 +33,11 @@ private fun DrawScope.drawAt(image:ImageBitmap,x:Double,y:Double,w:Double,h:Doub
     drawImage(image,dstOffset=IntOffset(ix,iy),dstSize=IntSize(max(1,((x+w)*density).roundToInt()-ix),max(1,((y+h)*density).roundToInt()-iy)))
 }
 
-@Composable internal fun StationMapForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,labelText:(AprsStation)->String) {
-    Canvas(Modifier.fillMaxSize().clipToBounds()) { drawStationForeground(camera,stations,labels,symbols,labelText) }
+@Composable internal fun StationMapForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,labelText:(AprsStation)->String, symbolPixels:Int=24) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) { drawStationForeground(camera,stations,labels,symbols,symbolPixels,labelText) }
 }
 
-internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,labelText:(AprsStation)->String) {
+internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List<AprsStation>,labels:List<MapLabel>,symbols:Boolean,symbolPixels:Int=24,labelText:(AprsStation)->String) {
     val width=size.width/density.toDouble()
     val height=size.height/density.toDouble()
     fun point(station:AprsStation):Offset {
@@ -47,7 +47,7 @@ internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List
     stations.forEach { station ->
         val p=point(station)
         if(p.x in -16f..width.toFloat()+16 && p.y in -16f..height.toFloat()+16) {
-            if(symbols) drawAt(StationSymbols.bitmap(station.symbolTable,station.symbol),p.x-12.0,p.y-12.0,24.0,24.0)
+            if(symbols) drawAt(StationSymbols.bitmap(station.symbolTable,station.symbol,symbolPixels),p.x-symbolPixels/2.0,p.y-symbolPixels/2.0,symbolPixels.toDouble(),symbolPixels.toDouble())
             else drawCircle(Color(0xff008577),6*density,p*density)
         }
     }
@@ -60,7 +60,7 @@ internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List
 
 /** Draw each tile independently so a missing tile or native map surface cannot hide RF stations. */
 @Composable internal fun RasterStationMap(state:MapState, template:String?, tileSize:Int, maxZoom:Int,
-    stations:List<AprsStation>, labels:List<MapLabel>, symbols:Boolean, labelText:(AprsStation)->String, select:(String)->Unit) {
+    stations:List<AprsStation>, labels:List<MapLabel>, symbols:Boolean, labelText:(AprsStation)->String, select:(String)->Unit,symbolPixels:Int=24) {
     val camera=state.cameraPosition
     val world=512.0*2.0.pow(camera.zoom)
     val center=camera.center
@@ -109,7 +109,7 @@ internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List
             }
         }.pointerInput(stations,labels,density){detectTapGestures {tap->
             hitMapStation(stations,labels,tap.x/density.toDouble(),tap.y/density.toDouble(),
-                center.latitude,center.longitude,camera.zoom,width,height) {
+                center.latitude,center.longitude,camera.zoom,width,height,symbolPixels) {
                 StationSymbols.label(labelText(it)).let {image->image.width to image.height}
             }?.let {select(it.callsign)}
         }}.pointerInput(state,maxZoom){
@@ -118,7 +118,9 @@ internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List
                     val event=awaitPointerEvent()
                     if(event.type==PointerEventType.Scroll){
                         val change=event.changes.first();val c=state.cameraPosition
-                        state.setCameraPosition(c.copy(zoom=(c.zoom-change.scrollDelta.y).coerceIn(0.0,maxZoom.toDouble())))
+                        val zoom=(c.zoom-change.scrollDelta.y).coerceIn(0.0,maxZoom.toDouble())
+                        val center=cursorZoomCenter(c.center,c.zoom,zoom,(change.position.x-size.width/2)/density.toDouble(),(change.position.y-size.height/2)/density.toDouble())
+                        state.setCameraPosition(c.copy(center=center,zoom=zoom))
                         change.consume()
                     }
                 }
@@ -126,7 +128,7 @@ internal fun DrawScope.drawStationForeground(camera:CameraPosition,stations:List
         }) {
             placements.forEach {(tile,x,y)->images[tile]?.let {drawAt(it,x,y,span,span)}}
         }
-        StationMapForeground(camera,stations,labels,symbols,labelText)
+        StationMapForeground(camera,stations,labels,symbols,labelText,symbolPixels)
         if(failures.isNotEmpty() && images.isEmpty()) HelpText("Map tiles unavailable · "+failures.values.first().substringBefore(" for URL"),Modifier.align(Alignment.BottomStart))
     }
 }

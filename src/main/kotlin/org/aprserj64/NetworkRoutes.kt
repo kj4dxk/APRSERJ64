@@ -115,19 +115,18 @@ class NetworkRoutes(private val setting: (String) -> String? = { null }) : AutoC
                 val socket = connect(endpoint, NetworkResource.APRS_IS)
                 opened = socket
                 socket.tcpNoDelay = true
-                val input = socket.getInputStream().bufferedReader(Charsets.UTF_8)
+                val input = socket.getInputStream().buffered()
                 val output = socket.getOutputStream()
                 object : AprsIsConnection {
                     override suspend fun readLine(limit: Int): String? = runInterruptible(Dispatchers.IO) {
-                        val line = StringBuilder()
-                        while (true) {
+                        val decoder = org.aprsfoundation.core.AprsIsLineDecoder(limit)
+                        var line: String? = null
+                        while (line == null) {
                             val next = input.read()
-                            if (next < 0 && line.isEmpty()) return@runInterruptible null
-                            if (next < 0 || next == '\n'.code) break
-                            if (line.length >= limit) throw IOException("APRS-IS line exceeds its limit")
-                            line.append(next.toChar())
+                            if (next < 0) return@runInterruptible decoder.finish()
+                            line = decoder.accept(next)
                         }
-                        line.toString().trimEnd('\r')
+                        line
                     }
                     override suspend fun write(text: String) = runInterruptible(Dispatchers.IO) {
                         output.write(text.toByteArray(Charsets.UTF_8))

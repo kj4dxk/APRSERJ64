@@ -28,6 +28,7 @@ object ServicePreferences {
     } }
     fun load(values: Properties, document: TomlTable?) {
         BeaconPreferences.loadFields(values,document,fields)
+        TileTemplates.normalize(values)
         // An official sibling-app feed must follow the executable, not the copied file.
         val ownRepo=defaultText("services.source_url").substringAfterLast('/')
         val sibling=if(ownRepo=="APRSERJ64") "APRSERJX" else "APRSERJ64"
@@ -43,14 +44,16 @@ object ServicePreferences {
     fun writeMap(values: Properties)=BeaconPreferences.write(values,fields.filter {it.key.startsWith("map.")},false)
     fun writeServices(values: Properties)="\n[services]\n"+BeaconPreferences.write(values,fields.filter {it.key.startsWith("services.")},false)
     fun validate(values: Properties) {
+        TileTemplates.normalize(values)
         fun decimal(key: String)=values.getProperty("map.$key").toDouble()
         require(decimal("minimum_zoom") in 0.0..24.0 && decimal("maximum_zoom") in decimal("minimum_zoom")..24.0)
+        if(values.getProperty("map.home_enabled","false").toBoolean()) MapHome.view(values)
         require(decimal("initial_zoom") in decimal("minimum_zoom")..decimal("maximum_zoom"))
         require(values.getProperty("map.tile_size").toInt() in listOf(256,512))
         require(values.getProperty(TILE_RESOLUTION_KEY,"windows") in tileResolutionOptions) {"Choose a valid tile resolution"}
         require(values.getProperty("map.cache_megabytes").toInt() in 1..4096)
         require(values.getProperty("map.maximum_fps").toInt() in 1..60)
-        require(values.getProperty("map.log_repeat_seconds","60").toLong() in 0..86400) {"Map log repeat interval must be 0–86400 seconds"}
+        require(values.getProperty("map.log_repeat_seconds","60").toLong() in 0..86400)
         require(decimal("base_opacity") in 0.0..1.0 && decimal("overlay_opacity") in 0.0..1.0)
         fun url(value: String) { val uri=URI(value.replace("{z}","0").replace("{x}","0").replace("{y}","0")); require(uri.scheme in listOf("http","https") && uri.host!=null) }
         fields.filter {it.key.endsWith("url")}.forEach {field ->

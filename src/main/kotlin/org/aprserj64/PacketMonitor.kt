@@ -56,7 +56,7 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         } catch(_: Exception) {feedStatus.value="Local feed unavailable: port $port is in use or cannot be opened";feedPort=null}
     }
     @Synchronized fun record(port: String,direction: String,line: String) {
-        val clean=line.trimEnd('\r','\n').take(510);val packet=RadioPacket.parse(clean,receiveOnly=direction=="RX")
+        val clean=line.trimEnd('\r','\n').take(510);val packet=RadioPacket.parse(clean,receiveOnly=true)
         val satellite=packet?.let {(listOf(it.source)+it.path).any {address->aliases.any {address.trimEnd('*').startsWith(it)}}} ?: false
         val now=System.currentTimeMillis()
         seen.entries.removeAll {now-it.value>=30000}
@@ -68,9 +68,9 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
         val issue=if(table!=null && table !in "/\\0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") "Invalid symbol table or overlay '$table'" else null
         val ultimeter=packet!=null && packet.payload.startsWith("!!") &&
             org.aprsfoundation.core.UltimeterWeather.decode(packet.source,packet.payload,now)!=null
-        val invalid=direction!="LOG" && (issue!=null || packet==null || packet.payload.firstOrNull() in listOf('!','=','/','@','`','\'') && position==null && !ultimeter)
+        val invalid=direction !in setOf("LOG","RAW") && (issue!=null || packet==null || packet.payload.firstOrNull() in listOf('!','=','/','@','`','\'') && position==null && !ultimeter)
         val description=when {
-            direction=="LOG" -> null
+            direction in setOf("LOG","RAW") -> null
             ultimeter -> "Ultimeter weather report"
             packet?.destination=="ID" && position==null -> "Station identification · no position in this packet"
             position?.micEStatus!=null -> "Mic-E position · "+java.lang.String.format(java.util.Locale.ROOT,"%.5f, %.5f",position.latitude,position.longitude)
@@ -83,11 +83,17 @@ class PacketMonitor(private val directory: Path,private val parent: CoroutineSco
     suspend fun export(snapshot: List<TrafficEntry>): Path=withContext(Dispatchers.IO) {
         val folder=directory.resolve("exports");Files.createDirectories(folder)
         val path=Files.createTempFile(folder,"packets-",".txt")
-        Files.write(path,snapshot.map {if(it.direction=="LOG") "# ${java.time.Instant.ofEpochMilli(it.time)} LOG ${it.port}: ${it.packet}" else it.packet});path
+        Files.write(path,snapshot.map {if(it.direction in setOf("LOG","RAW")) "# ${java.time.Instant.ofEpochMilli(it.time)} ${it.direction} ${it.port}: ${it.packet}" else it.packet});path
     }
     private fun closeFeed() {
         runCatching {server?.close()};server=null;worker?.cancel();worker=null
         peers.forEach {it.close()};peers.clear();feedPort=null;feedStatus.value="Local feed off"
     }
     @Synchronized override fun close() {closeFeed()}
+}
+
+/** Bounded RX-only representation. No outgoing login or initialization commands are captured. */
+internal fun rawInputText(bytes:ByteArray):String=bytes.take(256).joinToString("") {byte->
+ val value=byte.toInt() and 255
+ if(value in 32..126)value.toChar().toString() else "<"+value.toString(16).padStart(2,'0')+">"
 }

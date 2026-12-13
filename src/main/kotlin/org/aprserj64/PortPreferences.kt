@@ -8,21 +8,24 @@ import org.tomlj.TomlTable
 
 object PortPreferences {
     const val PK88 = "AEA PK-88 (KISS)"
-    val protocols=listOf("Weather","NMEA","Simply(KISS)","KISS",PK88,"AGW","KWD700(KISS)","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","CONVerse","TEXT","FTM350v1.3(RO)","CWOP","APRS-IS feed","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
+    val protocols=listOf("Weather","NMEA","GPSD","Simply(KISS)","KISS",PK88,"AGW","KWD700(KISS)","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","CONVerse","TEXT","FTM350v1.3(RO)","CWOP","APRS-IS feed","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
     val kissProtocols=setOf("Simply(KISS)","KISS",PK88,"KWD700(KISS)")
     val rawRadioProtocols=kissProtocols+setOf("AGW","TEXT")
     val comTransports=setOf("serial","spp")
     val transports=listOf("serial","spp","ble","tcp")
     val services=setOf("CWOP","APRS-IS feed","Dummy","IS-Server","Local-Server","UDP-Listen","Syslog-UDP")
-    val readOnly=setOf("APRS-IS feed","Weather","NMEA","KWD700(RO+GPS)","FTM350v1.3(RO)")
-    val nmeaProtocols=setOf("NMEA","TEXT","CONVerse","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","FTM350v1.3(RO)")
+    val gpsProtocols=setOf("NMEA","GPSD")
+    val readOnly=setOf("APRS-IS feed","Weather","NMEA","GPSD","KWD700(RO+GPS)","FTM350v1.3(RO)")
+    val nmeaProtocols=setOf("NMEA","GPSD","TEXT","CONVerse","KWD700(RO+GPS)","KWD710(APRS)","KWD710(Pkt)","FTM350v1.3(RO)")
     private val b=SettingKind.BOOLEAN; private val i=SettingKind.INTEGER
     val fields=listOf(
         BeaconField("name","Port name","New port"),
         BeaconField("notes","Setup notes",""),
+        BeaconField("monitor_raw","Capture raw received bytes in port monitor","false",b),
         BeaconField("frequency_mhz","Radio frequency reminder (MHz)",""),
         BeaconField("enabled","Enabled","true",b),
         BeaconField("protocol","Protocol","Simply(KISS)",choices=protocols),
+        BeaconField("gpsd_service","Present this NMEA TCP connection as GPSD","false",b),
         BeaconField("transport","Connection","serial",choices=transports),
         BeaconField("device","Serial device (e.g. COM3)",""),
         BeaconField("endpoint","TCP host:port",""),
@@ -58,6 +61,7 @@ object PortPreferences {
         BeaconField("passall","TNC PASSALL is enabled (blocks IGating)","false",b),
         BeaconField("open_commands","Open commands (JSON strings; command|response)","[]",SettingKind.STRINGS),
         BeaconField("close_commands","Close commands (JSON strings)","[]",SettingKind.STRINGS),
+        BeaconField("kiss_exit_on_close","Return managed KISS TNC to command mode on close","false",b),
         BeaconField("command_prompt","TNC command prompt","cmd:"),
         BeaconField("command_timeout_ms","Command response timeout (ms)","3000",i),
         BeaconField("command_delay_ms","Command pacing (ms)","100",i),
@@ -79,6 +83,7 @@ object PortPreferences {
     )
     fun defaults(protocol: String="Simply(KISS)")=Properties().apply {
         fields.forEach {setProperty(it.key,it.default)};setProperty("protocol",protocol)
+        setProperty("kiss_exit_on_close",(protocol=="KISS").toString())
         if(protocol in readOnly) {setProperty("transmit","false");setProperty("is_to_rf","false")}
         if(protocol !in rawRadioProtocols) setProperty("digipeater","false")
         if(protocol=="AGW" || protocol in services) setProperty("transport","tcp")
@@ -90,9 +95,14 @@ object PortPreferences {
             if(protocol=="CWOP")setProperty("messages","false")
         }
         if(protocol=="Weather") {setProperty("baud","2400");listOf("rf_to_is","is_to_rf","beacon","messages","objects").forEach {setProperty(it,"false")}}
-        if(protocol=="NMEA") {
+        if(protocol in gpsProtocols) {
             setProperty("baud","4800");setProperty("provides_nmea","true")
             listOf("rf_to_is","is_to_rf","beacon","messages","objects").forEach {setProperty(it,"false")}
+        }
+        if(protocol=="GPSD") {
+            setProperty("gpsd_service","true")
+            setProperty("transport","tcp");setProperty("endpoint","127.0.0.1:2947")
+            setProperty("open_commands",encodedNames(listOf("?WATCH={\"enable\":true,\"json\":false,\"nmea\":true};\n")))
         }
         if(protocol in listOf("KWD700(RO+GPS)","KWD710(APRS)")) setProperty("provides_nmea","true")
         val commands=when(protocol) {
@@ -103,13 +113,21 @@ object PortPreferences {
             "KWD710(Pkt)","CONVerse"->listOf("\u0003|cmd:","MON ON\r|cmd:","MCOM OFF\r|cmd:","MCON OFF\r|cmd:")
             else->emptyList()
         }
-        setProperty("open_commands",JsonArray(commands.map {JsonPrimitive(it)}).toString())
+        if(protocol!="GPSD")setProperty("open_commands",JsonArray(commands.map {JsonPrimitive(it)}).toString())
     }
     fun load(table: TomlTable): Properties {
         val protocol=table.getString("protocol") ?: "Simply(KISS)"
         require(protocol in protocols)
         val seed=defaults(protocol)
-        return Properties().also {BeaconPreferences.loadFields(it,table,fields.map {field->field.copy(default=seed.getProperty(field.key))})}
+        return Properties().also {
+            BeaconPreferences.loadFields(it,table,fields.map {field->field.copy(default=seed.getProperty(field.key))})
+            if(it.getProperty("protocol")=="NMEA" && it.getProperty("gpsd_service")=="true")it.setProperty("protocol","GPSD")
+        }
+    }
+    /** Older desktop versions understand NMEA TCP and retain unknown named-port extensions. */
+    fun portable(values:Properties)=Properties().apply {
+        putAll(values)
+        if(getProperty("protocol")=="GPSD") {setProperty("protocol","NMEA");setProperty("gpsd_service","true")}
     }
     fun rules(values: Properties)=RadioRules(values.getProperty("radio.heard_seconds").toInt(),values.getProperty("radio.maximum_hops").toInt(),
         values.getProperty("radio.duplicate_seconds").toInt(),values.getProperty("radio.internet_seconds").toInt(),values.getProperty("radio.maximum_entries").toInt())
@@ -164,7 +182,7 @@ class PortConfig(val values: Properties) {
             return "$label · $endpoint · $protocol$channel$framing"
         }
     val gateFilter=PacketFilter(text("gate_filter"))
-    val isRf=protocol !in PortPreferences.services && protocol !in listOf("NMEA","Weather")
+    val isRf=protocol !in PortPreferences.services && protocol !in PortPreferences.gpsProtocols && protocol!="Weather"
     val canTransmit=flag("transmit") && protocol !in PortPreferences.readOnly
     fun path(key: String)=text(key).split(',').map {it.trim()}.filter {it.isNotEmpty()}
     init {
@@ -203,5 +221,6 @@ class PortConfig(val values: Properties) {
             require(after.isEmpty() || after.split(',').all {RadioPacket.address(it.trimEnd('*'))})}
         require(list("gate_calls").all {RadioPacket.address(it)} && list("gate_objects").all {it.length in 3..9})
         listOf("open_commands","close_commands").forEach {key->require(list(key).size<=64 && list(key).all {it.length<=512 && it.all {c->c.code in 1..127}})}
+        listOf("open_commands","close_commands").forEach {key->list(key).forEach {tncCommandBytes(it.substringBefore('|'))}}
     }
 }

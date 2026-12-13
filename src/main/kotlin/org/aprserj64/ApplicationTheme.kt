@@ -25,3 +25,7 @@ internal fun applicationColors(model: AppModel): Colors {
 internal fun applicationColors(preference: String?): Colors {
     return org.aprserjui.desktopColors(preference,isSystemInDarkTheme())
 }
+
+@Composable internal fun ApplicationTheme(model:AppModel,content:@Composable ()->Unit) {
+ androidx.compose.material.MaterialTheme(colors=applicationColors(model)){DesktopInterface(model){androidx.compose.runtime.CompositionLocalProvider(org.aprserjui.LocalHintDelayMillis provides 5000,content=content)}}
+}

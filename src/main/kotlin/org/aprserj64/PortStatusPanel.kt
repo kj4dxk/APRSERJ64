@@ -23,9 +23,8 @@ internal fun portStatusPresentation(ports: List<PortStatus>, expanded: Boolean, 
     return PortStatusPresentation(toggle, rows)
 }
 
-@Composable internal fun PortStatusPanel(ports:List<PortStatus>,selectedGps:String,currentFix:Boolean) {
-    var expanded by remember(ports.size > 1) { mutableStateOf(false) }
+@Composable internal fun PortStatusPanel(ports:List<PortStatus>,selectedGps:String,currentFix:Boolean,expanded:Boolean,onExpandedChange:(Boolean)->Unit) {
     val view = portStatusPresentation(ports,expanded,selectedGps,currentFix)
-    view.toggle?.let { title -> HelpTextButton(UiHelp.action(title),onClick={expanded=!expanded}) { HelpText(title) } }
+    view.toggle?.let { title -> HelpTextButton(UiHelp.action(title),onClick={onExpandedChange(!expanded)}) { HelpText(title) } }
     view.rows.forEach { HelpText(it,fontSize=11.sp,color=Muted) }
 }

@@ -21,12 +21,19 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val state = MutableStateFlow(AprsConnectionState.STOPPED)
     val stations = MutableStateFlow<List<AprsStation>>(emptyList())
     val error = MutableStateFlow("")
+    val settingsNotice=MutableStateFlow(if(store.convertedLegacySettings)"Older settings were converted to the portable format. The original file is preserved as settings-before-conversion-*.toml in your settings folder." else "")
     val serverMessages=MutableStateFlow<List<String>>(emptyList())
     val connectionSetupIssue=MutableStateFlow<String?>(null)
     val demo = MutableStateFlow(demoMode)
     private var client: AprsIsClient? = null
     private var baseFilter=""
     private var trackedCalls=emptySet<String>()
+    private val lookupCalls=linkedSetOf<String>()
+    @Synchronized fun requestStation(call:String):Boolean {
+        if(!AprsProtocol.validCallsign(call))return false
+        lookupCalls.remove(call);lookupCalls.add(call);while(lookupCalls.size>8)lookupCalls.remove(lookupCalls.first())
+        refreshReceiveFilter();return state.value!=AprsConnectionState.STOPPED
+    }
     private var followedCall:String?=null
     private val recentAreas=ViewportSubscriptions()
     @Synchronized internal fun viewAreas(window:Any,areas:List<ReceiveArea>) {
@@ -44,7 +51,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     @Synchronized private fun refreshReceiveFilter() {
         val connection=client ?: return
         val contacts=names(settings.getProperty("display.messaged_calls")).filter(AprsProtocol::validCallsign).map {it.substringBefore('-')}.distinct()
-        val calls=contacts.flatMap {listOf(it,it+"-*")}+(trackedCalls+listOfNotNull(followedCall)).filter(AprsProtocol::validCallsign)
+        val calls=contacts.flatMap {listOf(it,it+"-*")}+(trackedCalls+lookupCalls+listOfNotNull(followedCall)).filter(AprsProtocol::validCallsign)
         val desired=if(calls.isEmpty()) baseFilter else baseFilter+" b/"+calls.distinct().joinToString("/")
         if(desired.length<=AprsFilters.MAX_FILTER_LENGTH) {
             connection.receiveFilter.value=recentAreas.compose(desired,AprsFilters.MAX_FILTER_LENGTH)
@@ -63,6 +70,43 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val portStatuses=MutableStateFlow<List<PortStatus>>(emptyList())
     @Volatile private var stress = false
     val settings = store.values
+    @Volatile private var lastMapView: LastMapView? = null
+    private var windowLayoutDirty=false
+    @Synchronized internal fun recordWindowLayout(width:Int,height:Int,maximized:Boolean) {
+        val updates=linkedMapOf("display.window_maximized" to maximized.toString())
+        if(!maximized && width in 200..32768 && height in 200..32768) {
+            updates["display.window_width"]=width.toString();updates["display.window_height"]=height.toString()
+        }
+        updates.forEach {(key,value)->if(settings.getProperty(key)!=value){settings.setProperty(key,value);windowLayoutDirty=true}}
+    }
+    private var mapViewShutdownHook: Thread? = null
+    internal fun currentMapView()=lastMapView ?: LastMapView.initial(settings)
+    @Synchronized internal fun recordMapView(latitude: Double, longitude: Double, zoom: Double) {
+        if(!latitude.isFinite() || latitude !in -90.0..90.0 || !longitude.isFinite() || !zoom.isFinite()) return
+        val wrapped=if(longitude in -180.0..180.0) longitude else ((longitude+180)%360+360)%360-180
+        lastMapView=LastMapView(latitude,wrapped,zoom.coerceIn(0.0,24.0))
+        if(!demo.value && mapViewShutdownHook==null) {
+            val hook=Thread({saveLastMapView();runBlocking {withTimeoutOrNull(3000){radio?.shutdown()}}},"aprserj64-save-map-view")
+            Runtime.getRuntime().addShutdownHook(hook)
+            mapViewShutdownHook=hook
+        }
+    }
+    @Synchronized internal fun saveLastMapView(): Boolean {
+        val view=lastMapView
+        if(!windowLayoutDirty && (view==null || view==LastMapView.saved(settings))) return true
+        val keys=listOf("map.last_latitude","map.last_longitude","map.last_zoom")
+        val previous=keys.associateWith {settings.getProperty(it)}
+        return try {
+            view?.write(settings)
+            store.save()
+            windowLayoutDirty=false
+            true
+        } catch(_:Exception) {
+            previous.forEach {(key,value)->if(value==null) settings.remove(key) else settings.setProperty(key,value)}
+            error.value="Unable to save the last map view. Check that the settings folder is writable."
+            false
+        }
+    }
     internal val network=NetworkRoutes(settings::getProperty)
     val servers get() = store.servers
     val entities get() = store.entities
@@ -134,7 +178,8 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     private fun startPorts() {
         chat?.close();chat=null
         beaconObserver?.cancel();broadcaster?.close();broadcaster=null
-        radioObserver?.cancel();radio?.close()
+        radioObserver?.cancel()
+        radio?.let {old->runBlocking {try {withTimeoutOrNull(3000){old.shutdown()}}finally{old.close()}}}
         monitor.configure(settings,demo.value)
         weatherAlerts.configure(demo.value)
         activity.configure()
@@ -311,14 +356,14 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     }
     private fun recordTraffic(port:String,direction:String,line:String) {
         val packet=line.trimEnd('\r','\n');monitor.record(port,direction,packet)
-        if(direction=="LOG") return
+        if(direction in setOf("LOG","RAW")) return
         if(direction=="RX" || port=="APRS-IS")scope.launch {radio?.publishServices(port,packet)}
         if(!demo.value && (direction=="RX" || direction=="TX")) chatDiscovery.observe(packet,System.currentTimeMillis())
         automation.observe(direction,packet)
         groups.observe(account.value,direction,packet)
         if(direction=="RX" || port=="APRS-IS") archive.offer(packet,received=direction=="RX" && !demo.value)
         if(direction=="RX") {
-            val rf=ports.any {it.getProperty("name")==port && it.getProperty("protocol") !in PortPreferences.services && it.getProperty("protocol") !in listOf("NMEA","Weather")}
+            val rf=ports.any {it.getProperty("name")==port && it.getProperty("protocol") !in PortPreferences.services && it.getProperty("protocol") !in PortPreferences.gpsProtocols && it.getProperty("protocol")!="Weather"}
             views.receive(port,packet,rf=rf);legacyWeather.offer(packet)
             if(rf || port=="APRS-IS")tactical.offer(port,packet,beaconState.value.position?.takeIf {it.current}?.fix)
             queries.receive(port,packet)
@@ -401,6 +446,9 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         }
     }
     override fun close() {
+        saveLastMapView()
+        mapViewShutdownHook?.let {runCatching {Runtime.getRuntime().removeShutdownHook(it)}}
+        mapViewShutdownHook=null
         fullFeed.close()
         peerGroup.value?.close();peerGroup.value=null
         runBlocking {withTimeoutOrNull(3000) {runCatching {broadcaster?.beforeExit()}}}

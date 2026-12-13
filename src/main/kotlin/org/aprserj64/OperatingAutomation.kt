@@ -18,6 +18,7 @@ class OperatingAutomation(private val model:AppModel,parent:CoroutineScope,priva
  @Volatile private var active=started
  private val replies=ConcurrentHashMap<String,Long>()
  private val due=mutableMapOf<String,Long>()
+ private var weatherError:String?=null
  private val listener=AWTEventListener {active=System.currentTimeMillis()}
  private val digital=DigitalObjectFeed(model.directory)
  private val sequenceFile=model.directory.resolve("data/telemetry-sequence.txt")
@@ -77,7 +78,9 @@ class OperatingAutomation(private val model:AppModel,parent:CoroutineScope,priva
    }
   }
   if(p.getProperty("weatherstation.enabled").toBoolean()) {
-   runCatching {send("local-weather",p.getProperty("weatherstation.interval_seconds").toInt(),LocalSensors.weather(model,now),p.getProperty("weatherstation.route"))}.onFailure {model.error.value=it.message?:"Weather input unavailable"}
+   runCatching {send("local-weather",p.getProperty("weatherstation.interval_seconds").toInt(),LocalSensors.weather(model,now),p.getProperty("weatherstation.route"))}
+    .onSuccess {if(model.error.value==weatherError)model.error.value="";weatherError=null}
+    .onFailure {weatherError=it.message?:"Weather input unavailable";model.error.value=weatherError!!}
   }
   if(p.getProperty("qru.advertise").toBoolean() && p.getProperty("tactical.qru_enabled").toBoolean() && p.getProperty("beacon.enabled").toBoolean()) {
    val position=model.beaconState.value.position?.takeIf {it.current} ?: return

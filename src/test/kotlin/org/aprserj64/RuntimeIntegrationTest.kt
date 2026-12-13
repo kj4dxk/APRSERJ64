@@ -133,7 +133,7 @@ class RuntimeIntegrationTest {
                 withTimeout(10000) {while(model.stations.value.size!=3) delay(20)}
                 model.send("N1CALL-7","Combined runtime test")
                 withTimeout(10000) {while(model.database.rows("N0CALL-12").none {it.outgoing && it.status=="ACKNOWLEDGED"}) delay(20)}
-                assertTrue(model.portStatuses.value.isEmpty())
+                assertEquals(listOf("Station APRS-IS"),model.portStatuses.value.map {it.name})
                 server.soTimeout=200
                 assertFailsWith<SocketTimeoutException> {server.accept().close()}
             }

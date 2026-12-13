@@ -15,11 +15,14 @@ import java.nio.file.Path
 /** Never display exception text or TOML excerpts: those can contain credentials. */
 internal fun startupFailureMessage(error:Throwable):String {
     val causes=generateSequence(error) {it.cause}.take(10).toList()
+    val fields=BeaconPreferences.fields+ServicePreferences.fields+PortPreferences.global+OperatingPreferences.fields+FeaturePreferences.fields
+    val invalidField=fields.firstOrNull {field->causes.any {it.message?.startsWith(field.key+":")==true || it.message?.startsWith(field.key+" must ")==true}}
     return when {
         causes.any {it is java.nio.charset.CharacterCodingException} ->
             "settings.toml is not valid UTF-8. Save the file using UTF-8 encoding, then select Retry."
         causes.any {it is java.nio.file.AccessDeniedException} ->
             "The application cannot access its saved files. Check this folder's permissions, then select Retry."
+        invalidField!=null -> "Check settings.toml field ${invalidField.key} (${invalidField.label}). Correct its type or selection, then select Retry."
         else -> "Unable to load the saved setup. Check settings.toml for invalid syntax or values, then select Retry."
     }
 }

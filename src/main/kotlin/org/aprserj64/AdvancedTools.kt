@@ -36,9 +36,14 @@ import kotlin.math.*
   }
 
   "GPX import"->{
+   var browsing by remember {mutableStateOf(false)}
    val status by model.imports.status.collectAsState();val content by model.imports.content.collectAsState()
-   HelpText(status);HelpField(UiHelp.field("GPX file path"),path,{path=it},label={HelpText("GPX file path")},modifier=Modifier.fillMaxWidth(),fill=true)
-   Row {HelpButton(UiHelp.action("Add file"),onClick={work{withContext(Dispatchers.IO){MapImports.parse(model.directory.resolve(path),model.settings.getProperty("imports.maximum_points").toInt())};check(model.updateFeature("imports.gpx_files",encodedNames((names(model.settings.getProperty("imports.gpx_files"))+path).distinct())));"GPX file added"}},enabled=path.isNotBlank()&&!busy){HelpText("Add file")};HelpTextButton(UiHelp.action("Reload files"),onClick={model.imports.reload()}){HelpText("Reload files")}}
+   HelpText("GPX and POS map overlays")
+   Row {HelpCheckbox("Show or hide overlays without removing their files",model.settings.getProperty("imports.gpx_enabled","true").toBoolean(),{model.updateFeature("imports.gpx_enabled",it.toString())});HelpText("Show imported overlays")}
+   HelpText(status);HelpField(UiHelp.field("GPX or POS file path"),path,{path=it},label={HelpText("GPX or POS file path")},modifier=Modifier.fillMaxWidth(),fill=true)
+   HelpTextButton("Choose a GPX or POS file, including files in hidden folders",onClick={browsing=!browsing}) {HelpText("Browse GPX/POS files…")}
+   if(browsing) InlineFileBrowser(setOf("gpx","pos"),selected={path=it.toString();browsing=false},dismiss={browsing=false})
+   Row {HelpButton(UiHelp.action("Add file"),onClick={work{withContext(Dispatchers.IO){MapImports.parse(model.directory.resolve(path),model.settings.getProperty("imports.maximum_points").toInt())};check(model.updateFeature("imports.gpx_files",encodedNames((names(model.settings.getProperty("imports.gpx_files"))+path).distinct())));"Map overlay added"}},enabled=path.isNotBlank()&&!busy){HelpText("Add file")};HelpTextButton(UiHelp.action("Reload files"),onClick={model.imports.reload()}){HelpText("Reload files")}}
    names(model.settings.getProperty("imports.gpx_files")).forEach {file->Row {HelpText(file,Modifier.weight(1f));HelpTextButton(UiHelp.action("Remove layer"),onClick={model.updateFeature("imports.gpx_files",encodedNames(names(model.settings.getProperty("imports.gpx_files"))-file))}){HelpText("Remove layer")}}}
    content.waypoints.take(100).forEach {w->HelpText("${w.name}: ${w.fix.latitude}, ${w.fix.longitude}")}
   }

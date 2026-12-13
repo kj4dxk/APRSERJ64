@@ -17,7 +17,7 @@ internal class PortDraft(val id: String, initial: Map<String,String>) {
     val name get()=values["name"].orEmpty()
     val protocol get()=values["protocol"].orEmpty()
     val enabled get()=values["enabled"]=="true"
-    val radio get()=protocol !in PortPreferences.services && protocol !in listOf("NMEA","Weather")
+    val radio get()=protocol !in PortPreferences.services && protocol !in PortPreferences.gpsProtocols && protocol!="Weather"
     val canTransmit get()=radio && protocol !in PortPreferences.readOnly
 }
 
@@ -49,6 +49,10 @@ internal class PortWorkspaceDraft(settings: Properties, ports: List<Properties>,
     fun markSaved() {baseline=snapshot();undo.clear();redo.clear()}
     fun matchesBaseline(settings: Properties, ports: List<Properties>, objects: List<Properties>)=
         settings.entriesMap()==baseline.values && ports.map {it.entriesMap()}==baseline.ports.map {it.second} && objects.map {it.entriesMap()}==baseline.objects
+    fun valuesForApply(settings:Properties, ports:List<Properties>, entities:List<Properties>):Properties {
+        require(ports.map {it.entriesMap()}==baseline.ports.map {it.second} && entities.map {it.entriesMap()}==baseline.objects) {"Port or object settings changed elsewhere. Reload saved settings before applying."}
+        return mergePreferenceEdits(baseline.values,values.toMap(),settings.entriesMap()).properties()
+    }
     fun uniqueName(base: String): String {
         if(devices.none {it.name==base}) return base
         var suffix=2;while(devices.any {it.name=="$base $suffix"}) suffix++
@@ -73,12 +77,15 @@ internal class PortWorkspaceDraft(settings: Properties, ports: List<Properties>,
             objects.forEach {obj->obj["ports"]=encodedNames(names(obj["ports"]).map {if(it==old) newName else it})}
         }
     }
-    fun remove(id: String) {
+    fun remove(id: String, pauseGps: Boolean=false) {
         val port=devices.first {it.id==id}
         change {
             devices.remove(port)
             // Do not fall back silently to an unrelated static location or broaden an RF route.
-            if(values["position.source"]=="port" && values["position.port_name"]==port.name) values["position.port_name"]=""
+            if(values["position.source"]=="port" && values["position.port_name"]==port.name) {
+                values["position.port_name"]=""
+                if(pauseGps) {values["position.source"]="fixed";values["position.fixed_confirmed"]="false";values["beacon.enabled"]="false"}
+            }
             devices.forEach {p->val before=names(p.values["digi_outputs"])
                 if(port.name in before) {val after=before-port.name;p.values["digi_outputs"]=encodedNames(after);if(after.isEmpty()) p.values["digipeater"]="false"}}
             val digitalBefore=names(values["digital.ports"])
@@ -91,10 +98,17 @@ internal class PortWorkspaceDraft(settings: Properties, ports: List<Properties>,
     fun set(id: String, key: String, value: String)=change {devices.first {it.id==id}.values[key]=value}
     fun profile(port: PortDraft, protocol: String)=change {
         val seed=PortPreferences.defaults(protocol).entriesMap()
+        val login=port.values["service_call"].orEmpty()
+        val filter=port.values["service_filter"].orEmpty()
         val keep=setOf("name","enabled","device","endpoint","baud","transport","notes","frequency_mhz",
             "transmit","beacon_path","message_path")
         seed.filterKeys {it !in keep}.forEach {(key,value)->port.values[key]=value}
-        if(protocol=="AGW" || protocol in PortPreferences.services) port.values["transport"]="tcp"
+        if(protocol=="APRS-IS feed") {
+            port.values["service_call"]=login.takeIf {org.aprsfoundation.core.AprsProtocol.validCallsign(it)}
+                ?: values["callsign"].orEmpty().takeIf {org.aprsfoundation.core.AprsProtocol.validCallsign(it)}.orEmpty()
+            port.values["service_filter"]=filter
+        }
+        if(protocol=="AGW" || protocol=="GPSD" || protocol in PortPreferences.services) port.values["transport"]="tcp"
         else if(protocol!="Simply(KISS)" && port.values["transport"]=="ble") port.values["transport"]="serial"
     }
     fun useGps(port: PortDraft, enable: Boolean=false)=change {
@@ -105,7 +119,7 @@ internal class PortWorkspaceDraft(settings: Properties, ports: List<Properties>,
     fun importLegacyGps(): String {
         val source=values["position.source"];require(source in listOf("gps_serial","gps_tcp","gpsd"))
         val sourceValues=values.toMap()
-        val props=PortPreferences.defaults("NMEA").apply {
+        val props=PortPreferences.defaults(if(source=="gpsd") "GPSD" else "NMEA").apply {
             setProperty("name",uniqueName("GPS"))
             if(source=="gps_serial") {setProperty("device",sourceValues["position.serial_port"].orEmpty());setProperty("baud",sourceValues["position.serial_baud"].orEmpty())}
             else {

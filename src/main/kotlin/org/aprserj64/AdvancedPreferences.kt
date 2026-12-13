@@ -26,7 +26,8 @@ object AdvancedPreferences {
   BeaconField("satellites.prediction_hours","Pass prediction window (hours)","24",SettingKind.INTEGER),
   BeaconField("imports.bundled_osm","Show bundled Boston map","false",SettingKind.BOOLEAN),
   BeaconField("imports.osm_file","Local OpenStreetMap XML file",""),
-  BeaconField("imports.gpx_files","GPX files to display (one per line)","[]",SettingKind.STRINGS),
+  BeaconField("imports.gpx_files","GPX or POS files to display (one per line)","[]",SettingKind.STRINGS),
+  BeaconField("imports.gpx_enabled","Show imported GPX/POS overlays","true",SettingKind.BOOLEAN),
   BeaconField("imports.maximum_points","Maximum imported points","20000",SettingKind.INTEGER),
   BeaconField("platforms.entries","Platform overrides: destination-prefix=name","[]",SettingKind.STRINGS),
   BeaconField("platforms.registry_url","APRS device registry update URL",org.aprsfoundation.core.DeviceRegistry.sourceUrl),
@@ -39,7 +40,9 @@ object AdvancedPreferences {
   BeaconField("weatherstation.maximum_age_seconds","Maximum weather input age (seconds)","600",SettingKind.INTEGER),
   BeaconField("weatherstation.interval_seconds","Weather transmit interval (seconds)","600",SettingKind.INTEGER),
   BeaconField("weatherstation.route","Weather outputs","is",choices=listOf("is","rf","both")),
-  BeaconField("weatherstation.object","Weather object name (empty: own station)",""),
+  BeaconField("weatherstation.object","Weather object name (used only with object report type)",""),
+  BeaconField("weatherstation.callsign","Weather station callsign/SSID (blank: my station)",""),
+  BeaconField("weatherstation.report_type","Weather report type (station: Kenwood WX; object: named remote sensor)","station",choices=listOf("station","object")),
   BeaconField("telemetry.input_file","External telemetry JSON file","data/telemetry.json"),
   BeaconField("telemetry.input_age_seconds","Maximum external telemetry age (seconds)","120",SettingKind.INTEGER),
   BeaconField("alerts.message_sound","Message sound WAV file (empty: beep)",""),
@@ -63,6 +66,7 @@ object AdvancedPreferences {
   require(names(p.getProperty("platforms.entries")).all {'=' in it && it.substringBefore('=').matches(Regex("[A-Z0-9]{2,6}")) && it.length<=100})
   require(n("weatherstation.maximum_age_seconds") in 10..86400 && n("weatherstation.interval_seconds") in 60..86400)
   require(n("telemetry.input_age_seconds") in 1..86400)
+  if(p.getProperty("weatherstation.callsign", "").isNotBlank()) weatherStationCall(p,p.getProperty("callsign").trim().uppercase())
   require(p.getProperty("weatherstation.object").let {it.isEmpty() || it.length in 3..9 && it.all {c->c.code in 32..126}})
   require(p.getProperty("alerts.proximity_km").toDouble() in 0.0..40075.0 && n("alerts.lost_minutes") in 0..1440)
   names(p.getProperty("multitrack.views")).forEach {entry->

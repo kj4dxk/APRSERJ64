@@ -68,7 +68,7 @@ import org.aprserjui.SidebarPanel
   }
   ChoiceMenu("Tool",tab,toolSections.map {it.id to it.title},Modifier.fillMaxWidth()){tab=it;result=""}
    if(result.isNotBlank()) HelpText(result,Modifier.padding(vertical=8.dp),color=MaterialTheme.colors.primary)
-   ScrollableForm(Modifier.weight(1f).fillMaxWidth()) {when(tab) {
+   key(selected.takeIf {tab=="Station"}) {ScrollableForm(Modifier.weight(1f).fillMaxWidth()) {when(tab) {
     "GPX import","Satellites","GPS sky","Local sensors","Weather boundaries"->AdvancedTools(model,tab)
     "Frequency","Platforms","Email"->{AdditionalTools(model,tab);if(tab=="Frequency")FrequencyEditor(model)}
     "Station","Radio DX","Direction finding"->TacticalTools(model,selected,tab)
@@ -109,7 +109,7 @@ import org.aprserjui.SidebarPanel
        }
       }
       HelpText("Time: ${Instant.ofEpochMilli(readings.first().first)} to ${Instant.ofEpochMilli(readings.last().first)}")
-      HelpText("Digital bits: ${samples.last().bits ?: "not reported"}; sense: ${defs["BITS"]?.values?.firstOrNull() ?: "unspecified"}")
+      HelpText("Digital bits: ${samples.last().bits}; sense: ${defs["BITS"]?.values?.firstOrNull() ?: "unspecified"}")
      } else HelpText("No classic T# telemetry received for this station.")
     }
     "Tracks"->{
@@ -130,7 +130,7 @@ import org.aprserjui.SidebarPanel
      if(dropped>0)HelpText("$dropped packets omitted from history because the input queue filled")
      HelpField(UiHelp.field("Station or object name"),call,{call=it.uppercase()},label={HelpText("Station or object name")},singleLine=true)
      FlowRow {listOf("GPX","CSV").forEach {format->HelpButton(UiHelp.action("Export $format"),onClick={scope.launch {result=runCatching {"Saved ${model.archive.export(call,format)}"}.getOrElse {it.message ?: "Export failed"}}},modifier=Modifier.padding(end=10.dp)){HelpText("Export $format")}}}
-     HelpText("Export the selected station’s saved track. Files are saved in the exports folder beside APRSERJ64.exe.")
+     HelpText("Export the selected station’s saved track. Files are saved in the exports folder in the APRSERJ64 data directory.")
      HelpField(UiHelp.field("Recipient callsign-SSID"),message,{message=it.uppercase()},label={HelpText("Recipient callsign-SSID")},singleLine=true)
      HelpButton(UiHelp.action("Send position in message"),onClick={scope.launch {val point=model.archive.track(call).lastOrNull();if(point==null) result="No recorded position" else send(message,"$call ${"%.5f".format(java.util.Locale.US,point.latitude)},${"%.5f".format(java.util.Locale.US,point.longitude)}")}}){HelpText("Send position in message")}
     }
@@ -202,13 +202,13 @@ import org.aprserjui.SidebarPanel
      bulletins.asReversed().forEach {b->HelpText("${b.destination} · ${b.sender} · ${Instant.ofEpochMilli(b.time)}",color=MaterialTheme.colors.primary);HelpText(b.text);Divider()}
     }
     else->{HelpTextButton(UiHelp.action("Dismiss notifications"),onClick={model.activity.dismiss()}){HelpText("Dismiss notifications")};notices.asReversed().forEach {HelpText("${Instant.ofEpochMilli(it.time)}  ${it.text}");Divider()};HelpText("Message and watched-callsign alerts, sound and cooldown settings are under Settings → Notifications.")}
-   }}
+   }}}
  }
 }
 
 @Composable fun OperatingToolsWindow(model:AppModel,selected:String?,initialTab:String="Station",requestId:Int=0,onNavigate:(String)->Unit={},chooseMapArea:()->Unit,dismiss:()->Unit) {
  val bounds=remember {windowBounds(900,800)}
  Window(icon=AppIcon.window,onCloseRequest=dismiss,title="Tools",state=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp)) {
-  MaterialTheme(colors=applicationColors(model)) {Surface {OperatingToolsPanel(model,selected,Modifier.fillMaxSize(),initialTab,requestId,onNavigate,chooseMapArea,dismiss)}}
+  ApplicationTheme(model) {Surface {OperatingToolsPanel(model,selected,Modifier.fillMaxSize(),initialTab,requestId,onNavigate,chooseMapArea,dismiss)}}
  }
 }

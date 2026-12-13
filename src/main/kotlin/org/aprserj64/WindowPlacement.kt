@@ -26,3 +26,16 @@ internal fun windowBounds(width: Int, height: Int, offset: Int = 0): Rectangle {
 }
 
 internal val Rectangle.composePosition get()=WindowPosition.Absolute(x.dp,y.dp)
+
+/** Track resizes relative to the requested normal size; Window frame borders must not accumulate on reopen. */
+internal class NormalWindowSize(width:Int,height:Int) {
+    private var desired=java.awt.Dimension(width,height)
+    private var reference:java.awt.Dimension?=null
+    private var last=java.awt.Dimension(width,height)
+    fun maximized() {reference=null;desired=java.awt.Dimension(last)}
+    fun observe(width:Int,height:Int):java.awt.Dimension {
+        val baseline=reference?:java.awt.Dimension(width,height).also {reference=it}
+        last=java.awt.Dimension((desired.width+width-baseline.width).coerceIn(200,32768),(desired.height+height-baseline.height).coerceIn(200,32768))
+        return java.awt.Dimension(last)
+    }
+}

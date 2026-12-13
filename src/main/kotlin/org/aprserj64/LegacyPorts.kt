@@ -63,14 +63,15 @@ internal fun readLegacyPorts(path:Path):LegacyPorts {
                     } else {text.append(input[i]);i++}
                 }
                 if(!noCr && raw.isNotEmpty())text.append('\r')
-                require('|' !in text && text.all {it.code in 1..127}){"unsupported command bytes"}
+                require('|' !in text && text.all {it.code in 0..255}){"unsupported command bytes"}
                 val response=parts.getOrElse(1){"cmd:"}
                 require('|' !in response){"unsupported command response"}
                 parts.getOrNull(2)?.toDoubleOrNull()?.let {seconds->
                     require(seconds.isFinite() && seconds in 0.0..60.0){"unsupported command timeout"}
                     p.setProperty("command_timeout_ms",maxOf(p.getProperty("command_timeout_ms").toInt(),(seconds*1000).toInt()).toString())
                 }
-                return text.toString()+if(response.isEmpty())"" else "|$response"
+                val encoded=if(text.any {it.code !in 1..127}) "hex:"+text.map {it.code.toString(16).padStart(2,'0')}.joinToString(" ") else text.toString()
+                return encoded+if(response.isEmpty())"" else "|$response"
             }
             for((xml,key) in mapOf("OpenCmd" to "open_commands","CloseCmd" to "close_commands"))
                 p.setProperty(key,encodedNames(fields(xml).filterNot {it.startsWith(';')||it.startsWith('@')}.map(::command)))

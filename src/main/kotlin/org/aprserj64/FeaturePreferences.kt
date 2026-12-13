@@ -5,7 +5,7 @@ import java.net.URI
 import org.aprsfoundation.core.*
 
 object FeaturePreferences {
- val fields=AdvancedPreferences.fields+AdditionalPreferences.fields+TacticalPreferences.fields+listOf(
+ val fields=DesktopDisplayPreferences.fields+AdvancedPreferences.fields+AdditionalPreferences.fields+TacticalPreferences.fields+listOf(
   BeaconField("connectivity.failover","Try other saved APRS-IS presets on failure","false",SettingKind.BOOLEAN),
   BeaconField("connectivity.aprs_is_adapter","APRS-IS adapter","auto"),
   BeaconField("connectivity.tcp_device_adapter","TCP devices adapter","auto"),
@@ -69,7 +69,7 @@ object FeaturePreferences {
    val selection=p.getProperty(resource.key,AUTO_ADAPTER)
    require(selection in listOf(AUTO_ADAPTER,SYSTEM_ADAPTER) || selection.startsWith("nic:") && selection.length in 5..128)
   }
-  AdvancedPreferences.validate(p)
+  DesktopDisplayPreferences.validate(p);AdvancedPreferences.validate(p)
   TacticalPreferences.validate(p)
   AdditionalPreferences.validate(p)
   fun n(k:String)=p.getProperty(k).toInt()
