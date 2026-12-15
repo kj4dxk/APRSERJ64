@@ -71,13 +71,24 @@ internal fun exchangeXyz(cache:Path,folder:Path,export:Boolean,limit:Int,maximum
  return copied
 }
 
+internal class MapSourceDraft {
+    val name=mutableStateOf("")
+    val url=mutableStateOf("")
+    val credit=mutableStateOf("")
+    val creditUrl=mutableStateOf("")
+    val folder=mutableStateOf("")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun MapSourceManager(model:AppModel,modifier:Modifier=Modifier,dismiss:()->Unit) {
+@Composable internal fun MapSourceManager(model:AppModel,modifier:Modifier,draft:MapSourceDraft,dismiss:()->Unit) {
  val revision by model.settingsRevision.collectAsState();val scope=rememberCoroutineScope()
  val sources=remember(revision){namedMapSources(model.settings)}
- var name by remember {mutableStateOf("")};var url by remember {mutableStateOf("")};var credit by remember {mutableStateOf("")}
- var creditUrl by remember {mutableStateOf("")}
- var folder by remember {mutableStateOf("")};var notice by remember {mutableStateOf("")};var busy by remember {mutableStateOf(false)}
+ var name by draft.name
+ var url by draft.url
+ var credit by draft.credit
+ var creditUrl by draft.creditUrl
+ var folder by draft.folder
+ var notice by remember {mutableStateOf("")};var busy by remember {mutableStateOf(false)}
  val cache=model.directory.resolve("cache/offline/"+tileSourceKey(model.settings.getProperty("map.tile_url")))
  SidebarPanel("Sources",modifier,onClose=dismiss) {
   ScrollableForm(Modifier.fillMaxWidth().weight(1f)) {

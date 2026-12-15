@@ -120,12 +120,12 @@ class SettingsStore(private val root: Path) {
             BeaconPreferences.writeMain(values) + entities.joinToString("") {
             "\n[[objects]]\n"+BeaconPreferences.write(it,BeaconPreferences.entityFields,sections=false)
         } + BeaconPreferences.write(values,PortPreferences.global) + ports.joinToString("") {
-            "\n[[ports]]\n"+BeaconPreferences.write(it,PortPreferences.fields,sections=false)
+            "\n[[ports]]\n"+BeaconPreferences.write(PortPreferences.portable(it),PortPreferences.fields,sections=false)
         }
         require(portPresets.size<=64);portPresets.forEach {PortConfig(it)}
         val completeContents=(if(portPresets.isEmpty()) "port_presets = []\n" else "")+contents+
             BeaconPreferences.write(values,OperatingPreferences.fields)+BeaconPreferences.write(values,FeaturePreferences.fields.sortedBy {it.key.substringBefore('.')})+portPresets.joinToString("") {
-                "\n[[port_presets]]\n"+BeaconPreferences.write(it,PortPreferences.fields,sections=false)
+                "\n[[port_presets]]\n"+BeaconPreferences.write(PortPreferences.portable(it),PortPreferences.fields,sections=false)
             }
         val temp = Files.createTempFile(root, ".settings-", ".tmp")
         try {

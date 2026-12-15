@@ -112,21 +112,26 @@ fun main(args: Array<String>) {
         val outcome=startup
         val model=outcome.getOrNull()
         val qaMetrics=remember(model) {model?.let {startQaMetrics(it)}}
-        val bounds=remember(model) {windowBounds(model?.settings?.getProperty("display.window_width")?.toIntOrNull()?:1480,model?.settings?.getProperty("display.window_height")?.toIntOrNull()?:900)}
+        val bounds=remember(model) {savedWindowBounds(model?.settings)}
         val mainWindowState=rememberWindowState(position=bounds.composePosition,width=bounds.width.dp,height=bounds.height.dp,
             placement=if(model?.settings?.getProperty("display.window_maximized")=="true")WindowPlacement.Maximized else WindowPlacement.Floating)
         val normalWindowSize=remember(model) {NormalWindowSize(bounds.width,bounds.height)}
         val escape=remember(model) {EscapeAction()}
-        Window(icon=AppIcon.window,onCloseRequest={ if(model==null || model.saveLastMapView()) {qaMetrics?.cancel(); model?.close(); exitApplication()} }, title="APRSERJ64",
+        val captureWindow=remember {arrayOf<()->Unit>({})}
+        Window(icon=AppIcon.window,onCloseRequest={captureWindow[0](); if(model==null || model.saveLastMapView()) {qaMetrics?.cancel(); model?.close(); exitApplication()} }, title="APRSERJ64",
             state=mainWindowState,onPreviewKeyEvent=escape::handle) {
+            fun recordLayout() {
+                if(!mainWindowState.isMinimized && window.isDisplayable) {
+                    if(mainWindowState.placement==WindowPlacement.Maximized){normalWindowSize.maximized();model?.recordWindowLayout(0,0,true)}
+                    else {val size=normalWindowSize.observe(window.width,window.height);model?.recordWindowLayout(size.width,size.height,false,window.x,window.y)}
+                }
+            }
+            SideEffect {captureWindow[0]=::recordLayout}
             LaunchedEffect(model,mainWindowState,window) {
-                snapshotFlow {Triple(mainWindowState.size.width.value,mainWindowState.size.height.value,mainWindowState.placement)}
-                    .collectLatest {(_,_,placement)->
+                snapshotFlow {listOf(mainWindowState.size,mainWindowState.position,mainWindowState.placement)}
+                    .collectLatest {
                         delay(150) // Let the window manager finish applying decorations before measuring a resize.
-                        if(!mainWindowState.isMinimized && window.isDisplayable) {
-                            if(placement==WindowPlacement.Maximized){normalWindowSize.maximized();model?.recordWindowLayout(0,0,true)}
-                            else {val size=normalWindowSize.observe(window.width,window.height);model?.recordWindowLayout(size.width,size.height,false)}
-                        }
+                        recordLayout()
                     }
             }
             if(model==null) {
@@ -135,20 +140,21 @@ fun main(args: Array<String>) {
                 }}
             } else ApplicationTheme(model) {
                 CompositionLocalProvider(LocalLocationModel provides model) {
-                    Surface(Modifier.fillMaxSize()) { DesktopMapHost(window,model.settings.getProperty("map.snapshot_renderer","true").toBoolean()) { App(model, args,escape) { if(model.saveLastMapView()) {qaMetrics?.cancel();model.close();exitApplication()} } } }
+                    Surface(Modifier.fillMaxSize()) { DesktopMapHost(window,model.settings.getProperty("map.snapshot_renderer","true").toBoolean()) { App(model, args,escape) { activate -> captureWindow[0](); if(model.saveLastMapView()) {activate();qaMetrics?.cancel();model.close();exitApplication()} } } }
                 }
             }
         }
     }
 }
 
-@Composable private fun App(model: AppModel, args: Array<String>, escape:EscapeAction, closeForUpdate: () -> Unit) {
+@Composable private fun App(model: AppModel, args: Array<String>, escape:EscapeAction, closeForUpdate: (() -> Unit) -> Unit) {
     val dock=remember {DockState<String>()}
     var locationPanel by dock.flag("Location")
     var historyPanel by dock.flag("History")
     var detailsPanel by dock.flag("Details")
     var mapDetail by remember {mutableStateOf<Pair<String,String>?>(null)}
     val locationDraft=remember {LocationSearchDraft()}
+    val sourceDraft=remember {MapSourceDraft()}
     DisposableEffect(model) {
         val toolkit=java.awt.Toolkit.getDefaultToolkit()
         val listener=java.awt.event.AWTEventListener { event ->
@@ -266,8 +272,18 @@ fun main(args: Array<String>) {
     var selectedPacketStream by remember {mutableStateOf<PacketStream?>(null)}
     fun openPacketStream(stream:PacketStream?) {selectedPacketStream=stream;packetMonitor=true}
     var portWorkspace by remember {mutableStateOf(false)}
+    var updateReady by remember { mutableStateOf(false) }
+    var deferred by remember { mutableStateOf(false) }
+    var cancelled by remember { mutableStateOf(false) }
     fun checkUpdates() {
-        if(checking)return
+        if (deferred) {
+            deferred=false
+            updateReady=true
+            updateStatus="Verified update ready to restart."
+            return
+        }
+        cancelled=false
+        if(checking || updateReady)return
         checking=true;updateStatus="Checking GitHub for a newer release…"
         scope.launch {
             var worker:UpdateWorker?=null
@@ -275,7 +291,14 @@ fun main(args: Array<String>) {
                 worker=UpdateWorker.start(model.directory,model.settings.getProperty("services.release_api_url"))
                 updateWorker=worker
                 while(worker.process.isAlive) {
-                    if(java.nio.file.Files.exists(worker.restart)){updateStatus="Restarting with the verified update…";closeForUpdate();break}
+                    if (java.nio.file.Files.exists(worker.restart) && !cancelled) {
+                        checking=false
+                        updateVersion=null
+                        updateStatus="Verified update ready. Choose Restart now or Later. To resume, check for updates again."
+                        updateReady=true
+                        while(worker.process.isAlive) delay(250)
+                        break
+                    }
                     updateVersion=worker.confirmation()
                     worker.read("status")?.takeIf {it.isNotBlank()}?.let {updateStatus=it}
                     delay(250)
@@ -284,14 +307,19 @@ fun main(args: Array<String>) {
                     if(!worker.process.isAlive) updateStatus=if(worker.process.exitValue()==0) "Update cancelled." else "Updater stopped. See logs/update-worker.log."
                 }
             } catch(e:Exception){updateStatus=e.message ?: "Unable to start updater."}
-            finally {checking=false;updateVersion=null;updateWorker=null;worker?.clean()}
+            finally {checking=false;updateReady=false;deferred=false;updateVersion=null;updateWorker=null;worker?.clean()}
         }
     }
     val updateContent:@Composable ()->Unit = {
-        UpdateRibbon(updateStatus,checking,available=updateVersion,
+        UpdateRibbon(updateStatus,checking,available=updateVersion,ready=updateReady,
+            onRestart={
+                runCatching {
+                    closeForUpdate { requireNotNull(updateWorker).requestRestart() }
+                }.onFailure {updateStatus=it.message ?: "Unable to restart. Try again."}
+            },
             onInstall={runCatching {updateWorker?.approve()}.onFailure {updateStatus=it.message ?: "Unable to confirm update."};updateVersion=null},
-            onCancel={runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling update…"},
-            onDismiss={updateStatus=""})
+            onCancel={cancelled=true;runCatching {updateWorker?.cancel()};updateVersion=null;updateStatus="Cancelling update…"},
+            onDismiss={deferred=updateReady;updateReady=false;updateStatus=""})
     }
     fun navigate(destination:String) {
         appMenu=false
@@ -435,7 +463,7 @@ fun main(args: Array<String>) {
                         CommandGroup("Tracking"){Command("Track selected",selected!=null && selected !in tracking && tracking.size<8){selected?.let(tracking::add)}}
                     }
                     "Configure" -> {
-                        CommandGroup("Station"){Command("General settings…",icon=AppIcons.Settings){preferences=true};Command("Beaconing…",icon=AppIcons.Send){navigate("settings:Beacon")}}
+                        CommandGroup("Station"){Command("Beaconing…",icon=AppIcons.Send){navigate("settings:Beacon")}}
                         CommandGroup("Connections"){Command("Radio & GPS ports…",icon=AppIcons.Settings){portWorkspace=true};Command("Station login…"){settings=true}}
                     }
                     "Clear" -> CommandGroup("Filters and notices"){
@@ -550,13 +578,13 @@ fun main(args: Array<String>) {
                     val points=remember(mapStations,visibleArchive) {
                         if(visibleArchive.isEmpty()) mapStations else (mapStations+visibleArchive).distinctBy {it.callsign}
                     }
-                    key(mapConfigurationKey(model)) {MapPanel(points,selected,model,beaconCenter,Modifier.fillMaxSize(),stationMenu=::stationMenu,openSources={if(mapFocus)saveFlag("display.map_focus",false);sourceManager=!sourceManager},openLocation={if(mapFocus)saveFlag("display.map_focus",false);locationPanel=true},onDetail={title,text->if(mapFocus)saveFlag("display.map_focus",false);mapDetail=title to text;detailsPanel=true},request=mapRequest,onCamera={mainMapCamera.value=it;model.recordMapView(it.center.latitude,it.center.longitude,it.zoom)}) { selectStation(it);openTool("Station") }}
+                    key(mapConfigurationKey(model)) {MapPanel(points,selected,model,beaconCenter,Modifier.fillMaxSize(),editorEscape=escape,stationMenu=::stationMenu,openSources={if(mapFocus)saveFlag("display.map_focus",false);sourceManager=!sourceManager},openLocation={if(mapFocus)saveFlag("display.map_focus",false);locationPanel=true},onDetail={title,text->if(mapFocus)saveFlag("display.map_focus",false);mapDetail=title to text;detailsPanel=true},request=mapRequest,onCamera={mainMapCamera.value=it;model.recordMapView(it.center.latitude,it.center.longitude,it.zoom)}) { selectStation(it);openTool("Station") }}
                 }
             }
             val sideWidth=(model.settings.getProperty("display.chat_width").toIntOrNull() ?: 350).coerceIn(260,700)
             val sideModifier=Modifier.width((if(tools || packetMonitor) sideWidth.coerceAtLeast(420) else sideWidth).dp).fillMaxHeight()
             if(!mapFocus && dock.isOpen) when(dock.active) {
-                "Sources"->MapSourceManager(model,sideModifier){sourceManager=false}
+                "Sources"->MapSourceManager(model,sideModifier,sourceDraft){sourceManager=false}
                 "Tools"->OperatingToolsPanel(model,selected,sideModifier,toolPage,toolRequest,onNavigate=::navigate,chooseMapArea={offlineChooser=true}){tools=false}
                 "Packets"->PacketMonitorPanel(model,sideModifier,selectedPacketStream,openStream={selectedPacketStream=it}){packetMonitor=false}
                 "Location"->LocationSearchPanel(model,sideModifier,locationDraft,{mainMapCamera.value?.center?.let {MapLocation(it.latitude,it.longitude)}},
@@ -608,13 +636,21 @@ private fun MapRasterLayer(id:String,url:String,settings:java.util.Properties,ki
 
 internal data class StationMapRequest(val call:String,val action:String,val id:Int,val location:MapLocation?=null)
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,openLocation:()->Unit,onDetail:(String,String)->Unit,openSources:()->Unit,select: (String)->Unit) {
+@Composable internal fun MapPanel(stations: List<AprsStation>, selected: String?, model: AppModel, beaconCenter: AprsFix?, modifier: Modifier, editorEscape:EscapeAction?=null, forceFollow:Boolean=false, viewSettings:java.util.Properties=model.settings, stationMenu:(String)->List<ContextMenuItem> = {emptyList()},request:StationMapRequest?=null,onCamera:((CameraPosition)->Unit)?=null,openLocation:()->Unit,onDetail:(String,String)->Unit,openSources:()->Unit,select: (String)->Unit) {
+    var objectDraft by remember {mutableStateOf<MapObjectDraft?>(null)}
+    DisposableEffect(editorEscape,objectDraft) {
+        if(objectDraft!=null) editorEscape?.cancelEditor={objectDraft=null}
+        onDispose {editorEscape?.cancelEditor=null}
+    }
+    val objectRevision by model.settingsRevision.collectAsState()
     val importedPoints by model.imports.content.collectAsState()
     val orbitPoints by model.satellites.positions.collectAsState()
-    val extraPoints=importedPoints.waypoints.map {AprsStation(it.name.take(9),it.fix.latitude,it.fix.longitude,it.symbolTable,it.symbol,it.comment,System.currentTimeMillis())}+orbitPoints.map {AprsStation(it.name.take(9),it.latitude,it.longitude,'/','S',it.name,System.currentTimeMillis())}
+    val configuredObjects=remember(objectRevision) {model.entities.filter {it.getProperty("source")=="fixed" && it.getProperty("location_set","true")!="false"}.map {e->AprsStation(e.getProperty("name"),e.getProperty("latitude").toDouble(),e.getProperty("longitude").toDouble(),e.getProperty("symbol_table").single(),e.getProperty("symbol").single(),e.getProperty("comment"),System.currentTimeMillis())}}
+    val preview=objectDraft?.preview()
+    val extraPoints=importedPoints.waypoints.map {AprsStation(it.name.take(9),it.fix.latitude,it.fix.longitude,it.symbolTable,it.symbol,it.comment,System.currentTimeMillis())}+orbitPoints.map {AprsStation(it.name.take(9),it.latitude,it.longitude,'/','S',it.name,System.currentTimeMillis())}+configuredObjects.filter {it.callsign!=objectDraft?.original?.getProperty("name")}+listOfNotNull(preview)
     fun selectPoint(call:String){if(stations.any {it.callsign==call})select(call) else extraPoints.firstOrNull {it.callsign==call}?.let {onDetail(it.comment.ifBlank {it.callsign},"${it.latitude}, ${it.longitude}")}}
 
-    val data = remember(stations,extraPoints) { GeoJsonData.JsonString(stationJson(stations+extraPoints)) }
+
     val preferencesRevision by model.settingsRevision.collectAsState()
     val density = LocalDensity.current.density
     val variants = remember(viewSettings,preferencesRevision) { ServicePreferences.projectTileVariants(viewSettings) }
@@ -678,8 +714,9 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
     val initialCamera=remember {CameraPosition(center=if(forceFollow) stations.firstOrNull {it.callsign==selected}?.let {Position(it.longitude,it.latitude)} ?: initial else initial,zoom=startingView.zoom)}
     var labelCamera by remember {mutableStateOf(initialCamera)}
     var dimensions by remember {mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)}
-    val points=(stations+extraPoints).distinctBy {it.callsign}
-    val labels=remember(points,selected,labelCamera,dimensions,density,preferencesRevision,viewSettings,weather) {
+    val points=(listOfNotNull(preview)+stations.filter {it.callsign!=objectDraft?.original?.getProperty("name")}+extraPoints).distinctBy {it.callsign}
+    val data = remember(points) { GeoJsonData.JsonString(stationJson(points)) }
+    val labels=remember(points,selected,labelCamera,dimensions,density,preferencesRevision,viewSettings,weather,clock/60000) {
         val eligible=when(viewSettings.getProperty("tactical.labels")) {
             "all"->points.map {it.callsign}
             "selected"->extraPoints.map {it.callsign}+listOfNotNull(selected)
@@ -756,6 +793,8 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     var menuTarget by remember {mutableStateOf<Pair<String,DpOffset>?>(null)}
+    var mapMenu by remember {mutableStateOf<Pair<MapLocation,DpOffset>?>(null)}
+    var overlapMenu by remember {mutableStateOf<Pair<List<String>,DpOffset>?>(null)}
     val camera=state.cameraPosition
     SideEffect {labelCamera=camera;onCamera?.invoke(camera)}
     val viewport=remember {Any()}
@@ -799,7 +838,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         }
     }
     val followed=stations.firstOrNull {it.callsign==selected}
-    LaunchedEffect(mapReady,follow,followed?.latitude,followed?.longitude) {if(mapReady && follow && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
+    LaunchedEffect(mapReady,follow,objectDraft,followed?.latitude,followed?.longitude) {if(mapReady && follow && objectDraft==null && followed!=null) moveMap(CameraUpdate(center=Position(followed.longitude,followed.latitude),bearing=0.0,pitch=0.0))}
     LaunchedEffect(beaconCenter,mapReady) {if(mapReady) beaconCenter?.let {moveMap(CameraUpdate(center=Position(it.longitude,it.latitude),zoom=if(it==localMap?.center) 16.0 else null,bearing=0.0,pitch=0.0))}}
     fun stationAt(location:Position):AprsStation? {
         val camera=state.cameraPosition
@@ -809,20 +848,21 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             StationSymbols.label(stationLabel(it,viewSettings,weather[it.callsign])).let {image->image.width to image.height}
         }
     }
-    Box(modifier.onSizeChanged {dimensions=it}.pointerInput(state,software,simpleMap,points,labels) {
+    BoxWithConstraints(modifier.onSizeChanged {dimensions=it}.pointerInput(state,software,simpleMap,points,labels) {
         awaitPointerEventScope {
             while(true){
                 val event=awaitPointerEvent(PointerEventPass.Initial)
-                if(event.type==PointerEventType.Press && event.buttons.isSecondaryPressed){
+                if(objectDraft==null && event.type==PointerEventType.Press && event.buttons.isSecondaryPressed){
                     val point=event.changes.first().position
                     event.changes.forEach {it.consume()}
                     val anchor=DpOffset(point.x.toDp(),point.y.toDp())
                     scope.launch {
                         val camera=state.cameraPosition
                         val location=offsetPosition(camera.center,camera.zoom,(point.x-dimensions.width/2.0)/density,(point.y-dimensions.height/2.0)/density)
-                        val call=stationAt(location)?.callsign ?: if(!software && !simpleMap)
-                            state.queryRenderedFeatures(anchor,layerIds=setOf("aprs-stations")).firstOrNull()?.properties?.get("callsign")?.jsonPrimitive?.content else null
-                        call?.let {menuTarget=it to anchor}
+                        val hits=hitMapStations(points,labels,point.x/density.toDouble(),point.y/density.toDouble(),camera.center.latitude,camera.center.longitude,camera.zoom,dimensions.width/density.toDouble(),dimensions.height/density.toDouble(),viewSettings.getProperty("display.symbol_pixels","24").toInt()) {StationSymbols.label(stationLabel(it,viewSettings,weather[it.callsign])).let {image->image.width to image.height}}
+                        if(hits.size>1)overlapMenu=hits.map {it.callsign} to anchor
+                        else if(hits.size==1)menuTarget=hits.single().callsign to anchor
+                        else mapMenu=MapLocation(location.latitude,location.longitude) to anchor
                     }
                 }
             }
@@ -836,6 +876,29 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
             tapped={location -> stationAt(location)?.let {selectPoint(it.callsign)} },layers={ layers(false) })
         else MaplibreMap(state=state,interactions=MapInteractions {camera {rotate {enabled=false}; pitch {enabled=false}}},
             cameraConstraints=CameraConstraints {maxPitch=0.0; minZoom=viewSettings.getProperty("map.minimum_zoom").toDouble(); maxZoom=viewSettings.getProperty("map.maximum_zoom").toDouble()},renderOptions=RenderOptions {maximumFps=viewSettings.getProperty("map.maximum_fps").toInt()}, overlay={})
+        objectDraft?.let {draft->
+            Box(Modifier.fillMaxSize().pointerInput(state,draft) {
+                awaitPointerEventScope {
+                    var dragging=false
+                    while(true) {
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val change=event.changes.firstOrNull()?:continue
+                        val point=change.position
+                        val c=state.cameraPosition
+                        if(event.type==PointerEventType.Press && event.buttons.isPrimaryPressed) {
+                            val hit=draft.point()?.let {p->val (x,y)=mapScreenPoint(p.latitude,p.longitude,c.center.latitude,c.center.longitude,c.zoom,dimensions.width/density.toDouble(),dimensions.height/density.toDouble());kotlin.math.hypot(point.x/density-x,point.y/density-y)<=24}?:false
+                            dragging=draft.choosing || hit
+                        }
+                        if(dragging && (event.buttons.isPrimaryPressed || event.type==PointerEventType.Release)) {
+                            val p=offsetPosition(c.center,c.zoom,(point.x-dimensions.width/2.0)/density,(point.y-dimensions.height/2.0)/density)
+                            draft.place(MapLocation(p.latitude,p.longitude));draft.choosing=false
+                        }
+                        if(event.type==PointerEventType.Release)dragging=false
+                        event.changes.forEach {it.consume()}
+                    }
+                }
+            })
+        }
         MapReadout(camera,viewSettings,ownPosition.position,clock)
         Column(Modifier.align(Alignment.TopStart).padding(6.dp).background(Panel.copy(alpha=0.94f)).padding(6.dp)) {
             FlowRow {
@@ -852,6 +915,7 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
                 }) {HelpText(mapModeLabel(simpleMap))}
                 ActionIcon(AppIcons.Search,"Go to coordinates") {openLocation()}
                 HelpTextButton("Choose a saved map source or manage tile caches",onClick=openSources){HelpText("Sources")}
+                HelpTextButton("Create a local object with a location chosen on the map",enabled=objectDraft==null,onClick={objectDraft=MapObjectDraft(null)}){HelpText("New object")}
                 HelpTextButton("Hide other panels and controls, or restore your saved layout",onClick={model.updateFeature("display.map_focus",(!model.settings.getProperty("display.map_focus","false").toBoolean()).toString())}){HelpText(if(model.settings.getProperty("display.map_focus","false").toBoolean())"Restore" else "Focus")}
             }
             if(followed!=null) HelpText(navigationSummary(model,followed),fontSize=11.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -859,15 +923,25 @@ internal data class StationMapRequest(val call:String,val action:String,val id:I
         menuTarget?.let {(call,anchor)->
             Box(Modifier.offset(anchor.x,anchor.y)){
                 DropdownMenu(expanded=true,onDismissRequest={menuTarget=null}){
+                    model.entities.firstOrNull {it.getProperty("name")==call && it.getProperty("source")=="fixed"}?.let {entity->
+                        DropdownMenuItem(onClick={menuTarget=null;objectDraft=MapObjectDraft(java.util.Properties().apply {putAll(entity)})}){HelpText("Move object…")}
+                    }
                     stationMenu(call).forEach {action->DropdownMenuItem(onClick={menuTarget=null;action.onClick()}){HelpText(action.label)}}
                 }
             }
         }
+        overlapMenu?.let {(calls,anchor)->Box(Modifier.offset(anchor.x,anchor.y)) {DropdownMenu(expanded=true,onDismissRequest={overlapMenu=null}) {
+            calls.forEach {call->DropdownMenuItem(onClick={overlapMenu=null;menuTarget=call to anchor}){HelpText(call)}}
+        }}}
+        mapMenu?.let {(location,anchor)->Box(Modifier.offset(anchor.x,anchor.y)) {DropdownMenu(expanded=true,onDismissRequest={mapMenu=null}) {
+            DropdownMenuItem(onClick={mapMenu=null;objectDraft=MapObjectDraft(null,location)}){HelpText("Create object here…")}
+        }}}
         val attribution=if(localMap!=null) (listOf(viewSettings.getProperty("map.attribution"),"© OpenStreetMap contributors").distinct().joinToString(" · "))
             else viewSettings.getProperty("map.attribution")
         HelpText(attribution,Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.White.copy(alpha=0.88f))
             .clickable {Desktop.getDesktop().browse(URI(viewSettings.getProperty("map.attribution_url")))}.padding(5.dp),color=Color(0xFF263740),fontSize=11.sp)
         if(mapError.isNotEmpty()) HelpText(mapError,Modifier.align(Alignment.BottomStart).padding(start=12.dp,bottom=36.dp).widthIn(max=420.dp).background(Panel).padding(10.dp),color=Accent,fontSize=12.sp)
+        objectDraft?.let {draft->MapObjectEditor(draft,Modifier.align(Alignment.CenterEnd).widthIn(max=maxWidth).width(330.dp).fillMaxHeight(),save={if(draft.save(model))objectDraft=null},cancel={objectDraft=null})}
     }
 }
 

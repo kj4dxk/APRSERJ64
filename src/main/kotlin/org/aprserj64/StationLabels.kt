@@ -29,6 +29,14 @@ internal fun hitMapStation(stations:List<AprsStation>,labels:List<MapLabel>,x:Do
   .minByOrNull {it.second}?.takeIf {it.second<=max(18.0,symbolPixels/2.0+6)}?.first
 }
 
+internal fun hitMapStations(stations:List<AprsStation>,labels:List<MapLabel>,x:Double,y:Double,
+ centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,symbolPixels:Int=24,measure:(AprsStation)->Pair<Int,Int>):List<AprsStation> {
+ val byCall=labels.groupBy {it.station.callsign}
+ return stations.filter {
+  hitMapStation(listOf(it),byCall[it.callsign].orEmpty(),x,y,centerLat,centerLon,zoom,width,height,symbolPixels,measure)!=null
+ }.distinctBy {it.callsign}.sortedBy {it.callsign}
+}
+
 /** North-up Mercator layout, in the same logical pixels as the MapLibre camera. */
 internal fun placeMapLabels(stations:List<AprsStation>,eligible:Set<String>,selected:String?,
  centerLat:Double,centerLon:Double,zoom:Double,width:Double,height:Double,limit:Int,
@@ -71,6 +79,6 @@ internal fun stationLabel(s:AprsStation,p:Properties,weather:AprsWeather?):Strin
  val display=DisplayUnits.from(p)
  if(p.getProperty("tactical.label_speed").toBoolean())details.speedKnots?.let {parts.add(display.speed(it))}
  if(p.getProperty("tactical.label_altitude").toBoolean())details.altitudeMeters?.let {parts.add("${display.altitude(it)} MSL")}
- if(p.getProperty("tactical.label_weather").toBoolean()) weather?.temperatureC?.let {val units=WeatherDisplay.from(p);parts.add("${units.temperature(it)} ${units.temperatureUnit}")}
+ if(p.getProperty("tactical.label_weather").toBoolean()) weather?.takeIf {System.currentTimeMillis()-it.time in 0..p.getProperty("weather.label_age_minutes","30").toLong()*60000}?.temperatureC?.let {val units=WeatherDisplay.from(p);parts.add("${units.temperature(it)} ${units.temperatureUnit}")}
  return title+if(parts.isEmpty()) "" else "\n"+parts.joinToString(" · ")
 }

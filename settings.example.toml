@@ -227,6 +227,9 @@ route = "is"
 ports = []
 
 [display]
+window_position_saved = false
+window_x = 0
+window_y = 0
 cleared_before_millis = 0
 theme = "system"
 units = "imperial"
@@ -378,6 +381,7 @@ bit_names = ["Bit1","Bit2","Bit3","Bit4","Bit5","Bit6","Bit7","Bit8"]
 title = "Station telemetry"
 
 [weather]
+label_age_minutes = 30
 units = "display"
 enabled = false
 alerts_url = "https://api.weather.gov/alerts/active?point={lat},{lon}"

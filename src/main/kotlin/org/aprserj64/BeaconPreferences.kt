@@ -82,6 +82,7 @@ object BeaconPreferences {
         BeaconField("enabled","Enabled","true",b),
         BeaconField("alive","Alive (off sends a kill report)","true",b),
         BeaconField("source","Position source","fixed",choices=listOf("fixed","follow")),
+        BeaconField("location_set","Object location has been chosen","true",b),
         BeaconField("latitude","Latitude","28.536725",d), BeaconField("longitude","Longitude","-81.242932",d),
         BeaconField("altitude_meters","Altitude (meters)","0",d),
         BeaconField("course","Course (degrees)","0",d), BeaconField("speed_knots","Speed (knots)","0",d),
@@ -170,6 +171,8 @@ class BeaconConfiguration(val values: Properties, val entities: List<Properties>
             if(kind=="station") require(AprsProtocol.validCallsign(name) && e.getProperty("alive").toBooleanStrict())
             else require(name.length in 3..9 && name.isNotBlank() && name==name.trim() && name.all {it.code in (if(kind=="item") 33 else 32)..126 && it !in "!_"})
             entityTiming(e)
+            require(e.getProperty("location_set","true").toBoolean() || !e.getProperty("enabled").toBoolean()) {"Choose a location before enabling this object."}
+            if(e.getProperty("location_set","true")=="false") return@forEach
             val position=entityPosition(e,0)
             val f=entityFormat(e)
             val comment=ObjectGeometry.comment(e)

@@ -6,6 +6,10 @@ import java.nio.file.Path
 internal class UpdateWorker(val process:Process,val restart:Path) {
     private val stage get()=restart.parent
     fun confirmation():String?=if(Files.exists(stage.resolve("decision"))) null else read("confirm")?.takeIf {it.matches(Regex("\\d{4}\\.\\d{2}\\.\\d{2}\\.\\d{4}"))}
+    fun requestRestart() {
+        check(process.isAlive && Files.exists(restart) && !Files.exists(stage.resolve("cancel")))
+        Files.writeString(stage.resolve("activate"),"yes")
+    }
     fun approve() {Files.writeString(stage.resolve("decision"),"yes")}
     fun cancel() {Files.writeString(stage.resolve("cancel"),"cancel");Files.writeString(stage.resolve("decision"),"no")}
     fun read(name:String):String?=runCatching {Files.readString(stage.resolve(name)).trim().take(4000)}.getOrNull()

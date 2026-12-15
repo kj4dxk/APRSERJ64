@@ -211,3 +211,24 @@ Before calling Windows parity complete:
    release instructions. Do not infer Windows success from Kubuntu's results.
    Linux .0750 passed 316 tests with five optional skips plus distribution install
    checks; those are Linux evidence, not Windows certification.
+
+## Windows verification — 2026.12.15.0917
+
+Compared Windows 896bf17 plus the December 15 changes with X df9d26c. Upstream
+core cd5f0c8 and UI 9006dda still match the Windows pins.
+
+| Area | Windows status | Evidence |
+| --- | --- | --- |
+| 1. Profile and layout | Existing TOML conversion and Home retained. Added About folder/path actions and saved window coordinates. | SettingsCompatibilityTest, SettingsInterchangeTest, LinuxMapStateTest, LinuxDecember15Test and repeated Windows demo launches with the same viewport and bounds. |
+| 2. Ports and GPS | Existing draft merge, GPS removal and independent feeds retained. Fixed portable NMEA/GPSD representation for ports and presets. | PortWorkspaceDraftTest, LinuxTesterFollowupTest, LinuxRemainingRegressionTest and LinuxFeedRegressionTest. |
+| 3. Map objects | Implemented MapObjectEditor, explicit unset state, preview, conflict checks and overlap chooser. | LinuxDecember15Test and MapHitTest. Verified disabled Save before placement, drag, Escape, save, reopen and the two-call chooser on Windows with local demo data. |
+| 4. Observations | Retained exact-identity readings. Added WX label expiry and identity invalidation. | StationObservationsTest, DecemberTesterRegressionTest and LinuxDecember15Test. |
+| 5. Desktop and maps | Retained dock, palette and Windows map host. Added source draft retention per window, legacy URL normalization at request time and station overlay recovery. | FullMapStationIconTest, LinuxMapStateTest and dark/light demo. With HTTP 503 from the default tile source, stations, labels and object preview remained visible. Selecting OpenStreetMap loaded streets at the same center. |
+| 6. KISS | Existing managed close and prompt recovery retained. | DecemberTesterRegressionTest, PortDiagnosticsTest and LinuxReceiveBurstTest use simulated inputs. |
+| 7. Updates | Added verified Restart now/Later choice and revalidation before replacement. Later keeps the prepared download for the current session. Check again to resume. Closing without activation discards it. | A loopback fixture substituted metadata and asset URLs in a temporary worker copy. Cancel fetched no executable, a bad digest failed, and a verified download waited for activation. portable/test-update.ps1 exercised successful startup and rollback under paths with spaces. A held target retained its original content. |
+
+Remaining verification includes exchanging the same live profile with a running
+Linux installation, physical radio tests, multi-monitor DPI and live OS theme
+changes, and a full end-to-end update through the production ribbon. GPS removal,
+direct Apply, positionless data and WX identity were exercised by regression
+tests. The Linux-specific profile migration and installer remain in X.

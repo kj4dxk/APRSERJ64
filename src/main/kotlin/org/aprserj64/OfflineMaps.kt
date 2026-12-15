@@ -66,7 +66,7 @@ class OfflineMaps(private val home:Path,private val scope:CoroutineScope,private
   adaptiveTemplates.entries.removeIf {it.value===source}
  }
  internal fun tileRequest(template:String,t:Tile):HttpRequest {
-  val url=template.replace("{z}",t.z.toString()).replace("{x}",t.x.toString()).replace("{y}",t.y.toString())
+  val url=TileTemplates.normalize(template).replace("{z}",t.z.toString()).replace("{x}",t.x.toString()).replace("{y}",t.y.toString())
   return HttpRequest.newBuilder(URI(url)).timeout(java.time.Duration.ofSeconds(5))
    .header("User-Agent","APRSERJ64/${AppVersion.value} (+${setting("services.source_url")})").build()
  }

@@ -50,12 +50,12 @@ import kotlinx.serialization.json.*
                     HelpButton("Check GitHub for an application update",enabled=!isUpdating,onClick=onCheckUpdates){HelpText("Check for updates")}
                 } else if(selected=="Objects") {
                     Row {
-                        HelpButton(UiHelp.action("New"),onClick={objects.add(mutableStateMapOf<String,String>().apply {BeaconPreferences.entityFields.forEach {put(it.key,it.default)}});entity=objects.lastIndex},enabled=objects.size<32) {HelpText("New")}
+                        HelpButton(UiHelp.action("New"),onClick={objects.add(mutableStateMapOf<String,String>().apply {putAll(newMapObject().entriesMap())});entity=objects.lastIndex},enabled=objects.size<32) {HelpText("New")}
                         Spacer(Modifier.width(12.dp))
                         HelpTextButton(UiHelp.action("Remove from settings"),onClick={if(objects.isNotEmpty()) {objects.removeAt(entity);entity=(entity-1).coerceAtLeast(0)}},enabled=objects.isNotEmpty()) {HelpText("Remove from settings")}
                     }
                     objects.forEachIndexed {index,obj -> HelpTextButton(UiHelp.action(obj["name"].orEmpty().ifBlank {"New object"}),onClick={entity=index}) {HelpText(obj["name"].orEmpty().ifBlank {"New object"})} }
-                    objects.getOrNull(entity)?.let {objectValues -> BeaconPreferences.entityFields.forEach {SettingField(it,objectValues)} }
+                    objects.getOrNull(entity)?.let {objectValues -> BeaconPreferences.entityFields.filter {it.key!="location_set"}.forEach {SettingField(it,objectValues)} }
                 } else {
                     if(selected=="Map") {
                         HelpText("Map presets change the base map only. Routing and search keep their own services.")
@@ -127,7 +127,11 @@ import kotlinx.serialization.json.*
     if(field.key in listOf("longitude","position.longitude")) return
     if(field.key in listOf("latitude","position.latitude")) {
         val lonKey=field.key.replace("latitude","longitude")
-        LocationField(if(field.key=="latitude") "Object location" else "Fixed location",values[field.key]?:field.default,values[lonKey].orEmpty()) {a,b->values[field.key]=a;values[lonKey]=b;if(field.key=="position.latitude") values["position.fixed_confirmed"]="false"}
+        val unset=field.key=="latitude" && values["location_set"]=="false"
+        LocationField(if(field.key=="latitude") "Object location" else "Fixed location",if(unset) "" else values[field.key]?:field.default,if(unset) "" else values[lonKey].orEmpty(),allowUnset=field.key=="latitude") {a,b->
+            if(field.key=="latitude") {values["location_set"]=(a.isNotBlank() && b.isNotBlank()).toString();values[field.key]=a.ifBlank {"0"};values[lonKey]=b.ifBlank {"0"}}
+            else {values[field.key]=a;values[lonKey]=b;values["position.fixed_confirmed"]="false"}
+        }
         return
     }
     val value=values[field.key] ?: field.default

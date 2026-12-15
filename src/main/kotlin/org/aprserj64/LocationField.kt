@@ -62,7 +62,7 @@ internal fun Modifier.submitPlaceOnEnter(requests:MutableSharedFlow<Unit>,enable
 }
 
 /** Keep the user's text while passing only validated decimal coordinates to existing editors. */
-@Composable internal fun LocationField(label:String,latitude:String,longitude:String,onChange:(String,String)->Unit) {
+@Composable internal fun LocationField(label:String,latitude:String,longitude:String,allowUnset:Boolean=false,onChange:(String,String)->Unit) {
     val reference=remember {runCatching {MapLocation(latitude.toDouble(),longitude.toDouble())}.getOrNull()}
     var text by remember {mutableStateOf(if(latitude.isBlank() && longitude.isBlank()) "" else "$latitude, $longitude")}
     val result=remember(text) {CoordinateInput.parse(text,reference)}
@@ -73,10 +73,10 @@ internal fun Modifier.submitPlaceOnEnter(requests:MutableSharedFlow<Unit>,enable
                 // Invalid text must invalidate the draft, never silently retain a previous location.
                 onChange(parsed?.latitude?.toString()?:"",parsed?.longitude?.toString()?:"")},
             modifier=Modifier.fillMaxWidth().submitPlaceOnEnter(requests,result.location==null && text.isNotBlank()),label={HelpText(label)},
-            placeholder={HelpText("Place, coordinates, map link or Plus Code")},singleLine=true,fill=true,isError=result.location==null)
+            placeholder={HelpText("Place, coordinates, map link or Plus Code")},singleLine=true,fill=true,isError=result.location==null && !(allowUnset && text.isBlank()))
         result.location?.let {HelpText(it.display())}
         if(result.explanation.isNotBlank()) HelpText(result.explanation)
-        if(result.location==null) HelpText(result.error,color=MaterialTheme.colors.error)
+        if(result.location==null) {if(allowUnset && text.isBlank())HelpText("Location not set") else HelpText(result.error,color=MaterialTheme.colors.error)}
         if(result.location==null) PlaceSearch(text,requests) { point ->
             text=point.latitude.toString()+", "+point.longitude
             onChange(point.latitude.toString(),point.longitude.toString())

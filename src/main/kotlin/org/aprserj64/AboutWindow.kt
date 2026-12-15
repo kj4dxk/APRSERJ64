@@ -39,6 +39,10 @@ private val projectLinks=listOf("Source & license" to "source_url","Attributions
                         updateContent()
                         HelpButton("Check GitHub for an application update",enabled=!checking,onClick=checkUpdates){HelpText("Check for updates")}
                         HelpText("Portable folder: "+model.directory+"\nSettings: "+model.directory.resolve("settings.toml"))
+                        Row {
+                            HelpTextButton("Open the folder containing settings.toml",onClick={runCatching {Desktop.getDesktop().open(model.directory.toFile())}.onFailure {model.error.value="Unable to open the settings folder: ${model.directory}"}}){HelpText("Open settings folder")}
+                            HelpTextButton("Copy the settings file path",onClick={Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(model.directory.resolve("settings.toml").toString()),null)}){HelpText("Copy settings path")}
+                        }
                         AboutLinks("Manuals and help",manuals,model)
                         AboutLinks("Project and license",projectLinks,model)
                         HelpText("Copyright 2026 APRSERJ64 contributors. AGPL-3.0. No warranty.")

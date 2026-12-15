@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../src/main/resources/install-verified-update.ps1')
-$root=Join-Path ([IO.Path]::GetTempPath()) ("aprserj64-update-test-"+[guid]::NewGuid())
+$root=Join-Path ([IO.Path]::GetTempPath()) ("APRSERJ64 update test "+[guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($root)
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 function Build-Fixture([string]$Dir,[string]$Name,[string]$Action) {

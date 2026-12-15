@@ -72,10 +72,11 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val settings = store.values
     @Volatile private var lastMapView: LastMapView? = null
     private var windowLayoutDirty=false
-    @Synchronized internal fun recordWindowLayout(width:Int,height:Int,maximized:Boolean) {
+    @Synchronized internal fun recordWindowLayout(width:Int,height:Int,maximized:Boolean,x:Int?=null,y:Int?=null) {
         val updates=linkedMapOf("display.window_maximized" to maximized.toString())
         if(!maximized && width in 200..32768 && height in 200..32768) {
             updates["display.window_width"]=width.toString();updates["display.window_height"]=height.toString()
+            if(x!=null && y!=null) {updates["display.window_x"]=x.toString();updates["display.window_y"]=y.toString();updates["display.window_position_saved"]="true"}
         }
         updates.forEach {(key,value)->if(settings.getProperty(key)!=value){settings.setProperty(key,value);windowLayoutDirty=true}}
     }
@@ -324,6 +325,10 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             PortPreferences.validateAll(values,ports,entities)
             settings.clear(); settings.putAll(values); store.entities=entities;store.ports=ports
             store.save(); settingsRevision.value++;refreshReceiveFilter();imports.reload();satellites.reload()
+            if(previous.getProperty("weatherstation.callsign","")!=values.getProperty("weatherstation.callsign","")) {
+                val oldCall=previous.getProperty("weatherstation.callsign","").trim().uppercase().ifBlank {previous.getProperty("callsign","").trim().uppercase()}
+                archive.weather.update {it-oldCall}
+            }
             val changed=(previous.stringPropertyNames()+values.stringPropertyNames()).filter {previous.getProperty(it)!=values.getProperty(it)}
             val radioChanged=changed.any {it.startsWith("radio.") || it==NetworkResource.TCP_DEVICES.key}
             val beaconChanged=previousEntities!=entities || changed.any {key->

@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.maplibre.compose.camera.CameraUpdate
@@ -99,19 +100,25 @@ internal fun offsetPosition(center: Position, zoom: Double, dx: Double, dy: Doub
         LaunchedEffect(snapshotter,extent,camera,revision,density) {
             if(extent.width.value<=0 || extent.height.value<=0) return@LaunchedEffect
             delay(80)
-            try {
+            while (true) {
+              try {
                 val image=snapshotter.capture(extent) { cameraPosition=camera; this.density=density }
                 frame=image to camera
                 failure=""
                 if(System.getProperty("aprserj64.probe")=="true") println("MAP_SOFTWARE_FRAME ${image.width}x${image.height}")
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { failure=e.message ?: "Map image unavailable"; System.err.println(failure) }
+                break
+              } catch (e: CancellationException) { throw e }
+              catch (e: Exception) {
+                failure=e.message ?: "Map image unavailable"
+                if (frame?.second != camera) frame=null
+                delay(30000)
+              }
+            }
         }
-        frame?.let { (image,renderedCamera) ->
-            Image(image,"Station map",Modifier.fillMaxSize())
-            foreground(renderedCamera)
-        }
-        if(failure.isNotBlank()) HelpText(failure,Modifier.align(androidx.compose.ui.Alignment.BottomStart))
+        val current=frame
+        if(current!=null) Image(current.first,"Station map",Modifier.fillMaxSize())
+        foreground(current?.second ?: camera)
+        if(failure.isNotBlank()) HelpText(failure,Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start=10.dp,bottom=72.dp))
     }
 }
 

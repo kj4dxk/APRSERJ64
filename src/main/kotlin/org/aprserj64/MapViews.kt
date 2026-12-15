@@ -66,6 +66,7 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
  var camera by remember {mutableStateOf<CameraPosition?>(null)}
  var request by remember {mutableStateOf<StationMapRequest?>(null)}
  val draft=remember {LocationSearchDraft()}
+ val sourceDraft=remember {MapSourceDraft()}
  var editing by remember {mutableStateOf(false)}
  val preferences=remember(call,revision) {ViewOverrides.settings(model,call)}
  val age=preferences.getProperty("display.maximum_age_minutes").toLong()
@@ -97,7 +98,7 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
     val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
     Row(Modifier.weight(1f).fillMaxWidth()) {
      key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxHeight(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu,request=request,onCamera={camera=it},openLocation={location=true},onDetail={title,text->detail=title to text;details=true},openSources={sources=!sources}) {}}
-     if(sources) MapSourceManager(model,Modifier.width(350.dp).fillMaxHeight()){sources=false}
+     if(sources) MapSourceManager(model,Modifier.width(350.dp).fillMaxHeight(),sourceDraft){sources=false}
      if(location) LocationSearchPanel(model,Modifier.width(350.dp).fillMaxHeight(),draft,{camera?.center?.let {MapLocation(it.latitude,it.longitude)}},{point->request=StationMapRequest("","coordinates",(request?.id?:0)+1,point)}){location=false}
      if(details) MapDetailPanel(detail,Modifier.width(350.dp).fillMaxHeight()){details=false}
     }

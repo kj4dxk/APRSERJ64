@@ -43,7 +43,7 @@ internal fun browserEntries(directory:Path,hidden:Boolean,extensions:Set<String>
                 }
             }.onFailure {error="Choose a folder or a supported file."}}) {HelpText("Open")}
             HelpTextButton("Go to the parent folder",onClick={directory.parent?.let {directory=it}},enabled=directory.parent!=null) {HelpText("Up")}
-            HelpCheckbox("Include hidden files and folders, including .wine",hidden,{hidden=it});HelpText("Hidden files")
+            HelpCheckbox("Include hidden files and folders",hidden,{hidden=it});HelpText("Hidden files")
             HelpTextButton("Close file selection",onClick=dismiss) {HelpText("Cancel")}
         }
         if(error.isNotBlank()) HelpText(error,color=MaterialTheme.colors.error)

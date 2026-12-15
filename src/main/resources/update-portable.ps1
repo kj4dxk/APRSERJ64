@@ -44,11 +44,12 @@ try {
     Set-Content -LiteralPath (Join-Path $stage 'status') -Value "Downloading $version"
     Add-Type -AssemblyName System.Net.Http
     $http = New-Object Net.Http.HttpClient
-    $http.Timeout = [TimeSpan]::FromMinutes(10)
+    $http.Timeout = [TimeSpan]::FromSeconds(30)
     $response = $null; $stream = $null; $output = $null
     try {
         $response = $http.GetAsync($url,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
         $null = $response.EnsureSuccessStatusCode()
+        $expected = $response.Content.Headers.ContentLength
         $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
         $output = [IO.File]::Create($download)
         $buffer = New-Object byte[] 131072
@@ -65,7 +66,9 @@ try {
             if ($old.HasExited -or [IO.File]::Exists((Join-Path $stage 'cancel'))) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed during download'; return }
             $output.Write($buffer,0,$read); $bytes += $read
             if (([DateTime]::UtcNow-$last).TotalSeconds -ge 1) {
-                Set-Content -LiteralPath (Join-Path $stage 'status') -Value ("Downloading {0}: {1:N1} MiB" -f $version,($bytes/1MB))
+                $progressText = "Downloading {0}: {1:N1} MiB" -f $version,($bytes/1MB)
+                if ($expected -gt 0) { $progressText += " of {0:N1} MiB ({1:P0})" -f ($expected/1MB),($bytes/$expected) }
+                Set-Content -LiteralPath (Join-Path $stage 'status') -Value $progressText
                 $last = [DateTime]::UtcNow
             }
         }
@@ -73,6 +76,8 @@ try {
         if ($output) {$output.Dispose()}; if ($stream) {$stream.Dispose()}
         if ($response) {$response.Dispose()}; $http.Dispose()
     }
+    if ($null -ne $expected -and $bytes -ne $expected) {throw 'Download incomplete. Try Update again.'}
+    Set-Content -LiteralPath (Join-Path $stage 'status') -Value 'Verifying downloaded executable…'
     $sha = [Security.Cryptography.SHA256]::Create()
     $file = [IO.File]::OpenRead($download)
     try { $hash = [BitConverter]::ToString($sha.ComputeHash($file)).Replace('-','').ToLowerInvariant() }
@@ -81,13 +86,27 @@ try {
         [Diagnostics.FileVersionInfo]::GetVersionInfo($download).ProductVersion -cne $version) { throw 'Downloaded executable failed verification' }
     if ($old.HasExited -or [IO.File]::Exists((Join-Path $stage 'cancel'))) { Add-Content -LiteralPath $log -Value 'Update cancelled: application closed before installation'; return }
     [IO.File]::WriteAllText((Join-Path $stage 'restart'),'')
+    while (![IO.File]::Exists((Join-Path $stage 'activate'))) {
+        if ($old.HasExited -or [IO.File]::Exists((Join-Path $stage 'cancel'))) {return}
+        [Threading.Thread]::Sleep(100)
+    }
     if (!$old.WaitForExit(90000)) { throw 'Timed out waiting for APRSERJ64 to close' }
+    if ([IO.File]::Exists((Join-Path $stage 'cancel'))) {return}
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $file = [IO.File]::OpenRead($download)
+    try { $finalHash = [BitConverter]::ToString($sha.ComputeHash($file)).Replace('-','').ToLowerInvariant() }
+    finally { $file.Dispose(); $sha.Dispose() }
+    if ($finalHash -cne $hash) {throw 'Update changed after verification. Check for updates again.'}
+    $installStarted = $true
     Install-VerifiedUpdate $Target $stage $version $log
 } catch {
     Add-Content -LiteralPath $log -Value "$([DateTime]::Now.ToString("o")) $($_.Exception.Message)"
-    Notice "Update failed: $($_.Exception.Message)"
+    Notice "Update failed: $($_.Exception.Message) Check for updates to retry."
+    if ($old -and $old.HasExited -and !$installStarted -and [IO.File]::Exists((Join-Path $stage 'activate'))) {
+        Start-Process -FilePath $Target
+    }
 } finally {
-    foreach ($name in 'download.exe','restart','failed.exe','install-verified-update.ps1','install.ps1') {
+    foreach ($name in 'download.exe','activate','restart','failed.exe','install-verified-update.ps1','install.ps1') {
         $file = Join-Path $stage $name
         if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
     }

@@ -27,6 +27,22 @@ internal fun windowBounds(width: Int, height: Int, offset: Int = 0): Rectangle {
 
 internal val Rectangle.composePosition get()=WindowPosition.Absolute(x.dp,y.dp)
 
+internal fun restoreWindow(area:Rectangle,width:Int,height:Int,x:Int?,y:Int?):Rectangle {
+    val fitted=fitWindow(area,width,height)
+    return if(x==null || y==null) fitted else Rectangle(x.coerceIn(area.x,area.x+area.width-fitted.width),y.coerceIn(area.y,area.y+area.height-fitted.height),fitted.width,fitted.height)
+}
+
+internal fun savedWindowBounds(p:java.util.Properties?):Rectangle {
+    val w=p?.getProperty("display.window_width")?.toIntOrNull()?:1480
+    val h=p?.getProperty("display.window_height")?.toIntOrNull()?:900
+    val x=p?.getProperty("display.window_x")?.toIntOrNull().takeIf {p?.getProperty("display.window_position_saved")=="true"}
+    val y=p?.getProperty("display.window_y")?.toIntOrNull().takeIf {p?.getProperty("display.window_position_saved")=="true"}
+    val configs=GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map {it.defaultConfiguration}
+    val monitor=configs.firstOrNull {x!=null && y!=null && it.bounds.contains(x,y)} ?: configs.first()
+    val r=monitor.bounds;val inset=Toolkit.getDefaultToolkit().getScreenInsets(monitor)
+    return restoreWindow(Rectangle(r.x+inset.left,r.y+inset.top,r.width-inset.left-inset.right,r.height-inset.top-inset.bottom),w,h,x,y)
+}
+
 /** Track resizes relative to the requested normal size; Window frame borders must not accumulate on reopen. */
 internal class NormalWindowSize(width:Int,height:Int) {
     private var desired=java.awt.Dimension(width,height)
