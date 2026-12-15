@@ -1,3 +1,10 @@
+Current Windows developer handoff
+
+- For APRSERJX feature parity work, read [the December 15 handoff](docs/aprserjx-parity-handoff.md).
+- Use the pinned Linux release as the behavioral reference, compare against the
+  latest Windows branch, and validate each applicable change on Windows. The
+  handoff requests implementation work; its checklist is not a claim of completion.
+
 Configuration policy
 
 - User-facing service addresses, map sources, limits, feature preferences and APRS
