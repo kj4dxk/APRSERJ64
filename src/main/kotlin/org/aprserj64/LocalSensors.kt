@@ -72,6 +72,11 @@ internal fun weatherPacket(call:String,position:BeaconPosition,weather:AprsWeath
  else BeaconPackets.entity(call,name,false,true,position,format,fields)
 }
 
+internal fun weatherIdentity(settings:java.util.Properties):String {
+ if(settings.getProperty("weatherstation.report_type")=="object") return settings.getProperty("weatherstation.object","").trim()
+ return settings.getProperty("weatherstation.callsign","").ifBlank {settings.getProperty("callsign","")}.trim().uppercase()
+}
+
 internal fun weatherStationCall(settings:java.util.Properties,account:String):String {
  val call=settings.getProperty("weatherstation.callsign","").trim().uppercase().ifBlank {account}
  require(AprsProtocol.validCallsign(call) && call.substringBefore('-')==account.substringBefore('-')) {"Use your station callsign with an optional weather SSID"}

@@ -7,6 +7,21 @@ import kotlin.test.*
 import org.aprsfoundation.core.*
 
 class LinuxDecember15Test {
+ @Test fun rightEdgeLayoutStaysAnchoredThroughMaximizeAndRestore() {
+  val workArea=Rectangle(0,0,1920,1040)
+  val expected=Rectangle(480,0,1440,1040)
+  val home=Files.createTempDirectory("right-edge")
+  AppModel(home).use { it.recordWindowLayout(1440,1040,false,480,0) }
+  for(maximized in listOf(true,false,true,false)) {
+   AppModel(home).use { model->
+    val p=model.settings
+    fun value(key:String)=p.getProperty("display.window_"+key).toInt()
+    assertEquals(expected,restoreWindow(workArea,value("width"),value("height"),value("x"),value("y")))
+    model.recordWindowLayout(1440,1040,maximized,480,0)
+   }
+  }
+ }
+
  @Test fun windowCoordinatesSurviveCloseAndClampOnlyWhenOffscreen() {
   val secondary=Rectangle(-1920,0,1920,1040)
   assertEquals(Rectangle(-1700,40,1000,700),restoreWindow(secondary,1000,700,-1700,40))

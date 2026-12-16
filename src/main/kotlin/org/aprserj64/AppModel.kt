@@ -222,6 +222,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
                 latitude,longitude,radiusKm=settings.getProperty("radiusKm").toInt(),application="APRSERJ64",applicationVersion=AppVersion.value,
                 filterMode=settings.getProperty("operating.filter_mode"),customFilter=OperatingPreferences.filterTerms(settings),
                 fallbackServers=if(settings.getProperty("connectivity.failover").toBoolean()) servers.take(16).map {AprsEndpoint(it.host,it.port)} else emptyList())
+            val oldWeather=weatherIdentity(settings)
             settings.setProperty("callsign", config.callsign); settings.setProperty("endpoint",endpoint)
             settings.setProperty("passcode", config.passcode)
             settings.setProperty("autoConnect", autoConnect.toString())
@@ -232,6 +233,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             }
             settings.setProperty("latitude",latitude.toString()); settings.setProperty("longitude",longitude.toString())
             store.save()
+            if(oldWeather!=weatherIdentity(settings)) archive.retireWeather(oldWeather)
             disconnect()
             fullFeed.configure(settings)
             start(config)
@@ -325,10 +327,8 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             PortPreferences.validateAll(values,ports,entities)
             settings.clear(); settings.putAll(values); store.entities=entities;store.ports=ports
             store.save(); settingsRevision.value++;refreshReceiveFilter();imports.reload();satellites.reload()
-            if(previous.getProperty("weatherstation.callsign","")!=values.getProperty("weatherstation.callsign","")) {
-                val oldCall=previous.getProperty("weatherstation.callsign","").trim().uppercase().ifBlank {previous.getProperty("callsign","").trim().uppercase()}
-                archive.weather.update {it-oldCall}
-            }
+            val oldWeather=weatherIdentity(previous)
+            if(oldWeather!=weatherIdentity(settings)) archive.retireWeather(oldWeather)
             val changed=(previous.stringPropertyNames()+values.stringPropertyNames()).filter {previous.getProperty(it)!=values.getProperty(it)}
             val radioChanged=changed.any {it.startsWith("radio.") || it==NetworkResource.TCP_DEVICES.key}
             val beaconChanged=previousEntities!=entities || changed.any {key->

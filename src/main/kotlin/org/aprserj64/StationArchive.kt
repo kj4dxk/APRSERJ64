@@ -27,6 +27,8 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
  private val db=DriverManager.getConnection("jdbc:sqlite:${home.resolve("data/stations.sqlite")}")
  private data class Input(val packet:String,val time:Long,val received:Boolean)
  private val input=Channel<Input>(2048)
+ // Archive replay must respect changes to our local WX identity without deleting packet history.
+ private val weatherCutoffs=mutableMapOf<String,Long>()
  private val positions=LinkedHashMap<String,AprsStation>()
  val startedAt=System.currentTimeMillis()
  private val worker: Job
@@ -35,6 +37,12 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
    it.execute("CREATE TABLE IF NOT EXISTS tracks(id INTEGER PRIMARY KEY,call TEXT,time INTEGER,lat REAL,lon REAL)")
    it.execute("CREATE INDEX IF NOT EXISTS track_call ON tracks(call,time)")
    it.execute("CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,time INTEGER,packet TEXT)")
+  }
+  db.createStatement().use {s->
+   s.execute("CREATE TABLE IF NOT EXISTS weather_cutoffs(call TEXT PRIMARY KEY, through_time INTEGER NOT NULL)")
+   s.executeQuery("SELECT call,through_time FROM weather_cutoffs").use {rows->
+    while(rows.next()) weatherCutoffs[rows.getString(1)]=rows.getLong(2)
+   }
   }
   db.createStatement().use {s->s.executeQuery("SELECT time,packet FROM observations ORDER BY id").use {r->while(r.next()) decode(r.getString(2),r.getLong(1))}}
   loadPositions()
@@ -96,11 +104,32 @@ class StationArchive(private val home: Path,parent: CoroutineScope,private val s
   positions[station.callsign]=station
   if(positions.size>10000) positions.remove(positions.keys.first())
  }
+ internal fun retireWeather(call:String) = synchronized(lock) {
+  if(call.isBlank()) return@synchronized
+  val cutoff=System.currentTimeMillis()
+  weatherCutoffs[call]=cutoff
+  weather.value=weather.value-call
+  try {
+   db.prepareStatement("INSERT OR REPLACE INTO weather_cutoffs(call,through_time) VALUES(?,?)").use {
+    it.setString(1,call)
+    it.setLong(2,cutoff)
+    it.executeUpdate()
+   }
+  } catch(e:java.sql.SQLException) {
+   status.value="Unable to save weather label change for $call: "+e.message
+  }
+ }
  private fun decode(line: String,time: Long): Boolean {
   var observation=false
   val packet=RadioPacket.parse(line)
   if(packet?.payload?.firstOrNull() in listOf(';',')') || AprsMessages.parse(line)?.text?.startsWith(')')==true) AprsProtocol.parse(line,time)?.let {objects.value=(objects.value+it.callsign).toList().takeLast(2000).toSet();observation=true}
-  AprsObservations.weather(line,time)?.let {weather.value=(weather.value+ (it.call to it)).entries.toList().takeLast(1000).associate {it.toPair()};observation=true}
+  AprsObservations.weather(line,time)?.let {report->
+   val current=weather.value[report.call]
+   if(time > (weatherCutoffs[report.call] ?: Long.MIN_VALUE) && (current==null || time>=current.time)) {
+    weather.value=(weather.value.minus(report.call)+(report.call to report)).entries.toList().takeLast(1000).associate {it.toPair()}
+   }
+   observation=true
+  }
   AprsObservations.telemetry(line,time)?.let {sample->telemetry.value=(telemetry.value+(sample.call to ((telemetry.value[sample.call].orEmpty()+sample).takeLast(300)))).entries.toList().takeLast(300).associate {it.toPair()};observation=true}
   AprsObservations.definition(line)?.let {d->definitions.value=(definitions.value+(d.call to (definitions.value[d.call].orEmpty()+(d.kind to d)))).entries.toList().takeLast(1000).associate {it.toPair()};observation=true}
   AprsObservations.bulletin(line,time)?.let {b->bulletins.value=(bulletins.value.filterNot {it.sender==b.sender && it.destination==b.destination}+b).takeLast(200);observation=true}
