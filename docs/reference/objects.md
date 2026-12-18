@@ -15,6 +15,7 @@ Each `[[objects]]` table defines one entry. The default column shows schema valu
 | `enabled` | `true` | Enabled |
 | `alive` | `true` | Alive (off sends a kill report) |
 | `source` | `fixed` | Position source |
+| `location_set` | `true` | Object location has been chosen |
 | `latitude` | `28.536725` | Latitude |
 | `longitude` | `-81.242932` | Longitude |
 | `altitude_meters` | `0` | Altitude (meters) |

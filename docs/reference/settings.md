@@ -51,6 +51,10 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | `map.minimum_zoom` | `0` | minimum zoom |
 | `map.maximum_zoom` | `18` | maximum zoom |
 | `map.initial_zoom` | `12.0` | initial zoom |
+| `map.home_enabled` | `false` | home enabled |
+| `map.home_latitude` | `0.0` | home latitude |
+| `map.home_longitude` | `0.0` | home longitude |
+| `map.home_zoom` | `12.0` | home zoom |
 | `map.cache_megabytes` | `512` | cache megabytes |
 | `map.maximum_fps` | `30` | maximum fps |
 | `map.online_enabled` | `true` | online enabled |
@@ -225,6 +229,9 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `display.window_position_saved` | `false` | Restore saved window position |
+| `display.window_x` | `0` | Main window left |
+| `display.window_y` | `0` | Main window top |
 | `display.cleared_before_millis` | `0` | Hide received positions at or before this time (Unix milliseconds) |
 | `display.theme` | `"system"` | Window color theme |
 | `display.units` | `"imperial"` | Display units |
@@ -238,6 +245,23 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | `display.tracking_calls` | `[]` | Saved tracking windows (up to 8) |
 | `display.follow` | `false` | Follow selected station |
 | `display.follow_call` | `""` | Followed station callsign |
+| `display.window_width` | `1480` | Main window width |
+| `display.window_height` | `900` | Main window height |
+| `display.window_maximized` | `false` | Main window maximized |
+| `display.port_status_details` | `false` | Show full port status lines in the main sidebar |
+| `display.compact` | `true` | Compact controls and station rows |
+| `display.ui_scale` | `1.0` | Interface scale (0.7–1.3) |
+| `display.high_contrast` | `false` | High contrast text |
+| `display.symbol_pixels` | `24` | Station icon size (pixels) |
+| `display.station_secondary` | `"time"` | Station list second line |
+| `display.recent_auto_scroll` | `true` | Keep newest station visible when sorted by recent |
+| `display.ribbon_hide_seconds` | `0` | Auto-hide ribbon after seconds (0: keep open) |
+| `display.map_focus` | `false` | Map focus mode |
+| `display.crosshairs` | `true` | Map center crosshairs |
+| `display.grid_lines` | `false` | Maidenhead grid lines |
+| `display.map_position` | `true` | Show map center coordinates and grid |
+| `display.utc_grid` | `true` | Show UTC and current position grid |
+| `display.custom_map_sources` | `[]` | Named tile sources: name &#124; URL &#124; attribution &#124; attribution link |
 
 ## groups
 
@@ -262,7 +286,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | --- | --- | --- |
 | `imports.bundled_osm` | `false` | Show bundled Boston map |
 | `imports.osm_file` | `""` | Local OpenStreetMap XML file |
-| `imports.gpx_files` | `[]` | GPX files to display (one per line) |
+| `imports.gpx_files` | `[]` | GPX or POS files to display (one per line) |
 | `imports.maximum_points` | `20000` | Maximum imported points |
 
 ## kiosk
@@ -407,6 +431,7 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `weather.label_age_minutes` | `30` | Weather label maximum age (minutes) |
 | `weather.units` | `"display"` | Weather units |
 | `weather.enabled` | `false` | Fetch weather alerts |
 | `weather.alerts_url` | `"https://api.weather.gov/alerts/active?point={lat},{lon}"` | GeoJSON alert service URL |
@@ -419,6 +444,8 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 
 | Key | Example default | Meaning / UI label |
 | --- | --- | --- |
+| `weatherstation.report_type` | `"station"` | Weather report type (station: Kenwood WX; object: named remote sensor) |
+| `weatherstation.callsign` | `""` | Weather station callsign/SSID (blank: my station) |
 | `weatherstation.wxnow_zone` | `"local"` | wxnow timestamp time zone |
 | `weatherstation.enabled` | `false` | Transmit local weather |
 | `weatherstation.source` | `"file"` | Weather input |
@@ -427,4 +454,4 @@ Each `[[aprs.servers]]` entry is a separate record. The example contains 12 entr
 | `weatherstation.maximum_age_seconds` | `600` | Maximum weather input age (seconds) |
 | `weatherstation.interval_seconds` | `600` | Weather transmit interval (seconds) |
 | `weatherstation.route` | `"is"` | Weather outputs |
-| `weatherstation.object` | `""` | Weather object name (empty: own station) |
+| `weatherstation.object` | `""` | Weather object name (used only with object report type) |

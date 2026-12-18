@@ -8,9 +8,11 @@ Each `[[ports]]` table defines one entry. The default column shows schema values
 | --- | --- | --- |
 | `name` | `New port` | Port name |
 | `notes` | (empty) | Setup notes |
+| `monitor_raw` | `false` | Capture raw received bytes in port monitor |
 | `frequency_mhz` | (empty) | Radio frequency reminder (MHz) |
 | `enabled` | `true` | Enabled |
 | `protocol` | `Simply(KISS)` | Protocol |
+| `gpsd_service` | `false` | Present this NMEA TCP connection as GPSD |
 | `transport` | `serial` | Connection |
 | `device` | (empty) | Serial device (e.g. COM3) |
 | `endpoint` | (empty) | TCP host:port |
@@ -46,6 +48,7 @@ Each `[[ports]]` table defines one entry. The default column shows schema values
 | `passall` | `false` | TNC PASSALL is enabled (blocks IGating) |
 | `open_commands` | `[]` | Open commands (JSON strings; command&#124;response) |
 | `close_commands` | `[]` | Close commands (JSON strings) |
+| `kiss_exit_on_close` | `false` | Return managed KISS TNC to command mode on close |
 | `command_prompt` | `cmd:` | TNC command prompt |
 | `command_timeout_ms` | `3000` | Command response timeout (ms) |
 | `command_delay_ms` | `100` | Command pacing (ms) |
