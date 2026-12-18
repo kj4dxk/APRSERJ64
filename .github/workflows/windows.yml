@@ -19,6 +19,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Test and package
+        env:
+          # Hosted Windows runners have no supported Vulkan graphics adapter.
+          APRSERJ64_TEST_VULKAN: '0'
         shell: pwsh
         run: ./gradlew.bat test core:test aprserjui:test packagePortable --console=plain
       - uses: actions/upload-artifact@v4

@@ -43,6 +43,10 @@ class FullMapStationIconTest {
     }
 
     @Test fun stationKeepsItsIconWhenTheFeedChangesOrder() = runBlocking {
+        // The independent foreground pixel test above still runs without a GPU.
+        // Keep native integration enabled on developer machines with Vulkan.
+        org.junit.Assume.assumeTrue("A Vulkan-capable graphics adapter is required",
+            System.getenv("APRSERJ64_TEST_VULKAN") != "0")
         val home = AprsStation("HOME",0.0,0.0,'/','-',"",1)
         val storm = home.copy(callsign="STORM",longitude=0.02,symbolTable='\\',symbol='t')
         val points = mutableStateOf(listOf(home))
