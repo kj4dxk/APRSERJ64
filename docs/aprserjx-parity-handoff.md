@@ -32,6 +32,15 @@ This entry records the report and diagnosis; it does not claim a Windows repair
 or release. No private screenshots or email bodies are committed. No email reply
 is requested.
 
+Linux reference fix is now pushed in
+[APRSERJX 613a24a](https://github.com/kj4dxk/APRSERJX/commit/613a24ac75dc3ab018875d4f7f8274a49f00a13b).
+Port its `assets/aprs-symbols/primary/5f.svg` and
+`WeatherSymbolRenderingTest.kt`. The test fails on the old artwork and passes
+with the replacement at 24/32/48 pixels; the complete Kubuntu suite passes 318
+cases with five optional skips. Basic and Full map checks show WX, a numbered
+weather overlay and the genuine earthquake symbol together. The Linux fix is
+unreleased; .0750 downloads still contain the earlier artwork.
+
 ## Reference revisions and starting point
 
 - Linux reference: [APRSERJX 2026.12.15.0750](https://github.com/kj4dxk/APRSERJX/releases/tag/2026.12.15.0750),
