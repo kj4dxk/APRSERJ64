@@ -5,6 +5,33 @@ to Windows while preserving existing Windows features, portable profiles and nat
 integration. This file is an implementation brief, not a completed-work report.
 No emails are requested.
 
+## December 18: Greg's weather-symbol report — open Windows action
+
+Greg Depew (KB3KBR) reported December 18 at 06:52 EST that the updated Windows
+map now stays positioned correctly, but weather stations look like earthquake
+symbols. His comparison screenshots show the new blue-circle zigzag versus
+the recognizable WX lettering in APRSIS32. Keep the confirmed map-position fix.
+
+Investigation found the same artwork in Windows and Linux:
+`assets/aprs-symbols/primary/5f.svg` draws only a white waveform in a blue circle.
+The reported appearance is reproducible from that asset; do not assume the
+decoder is turning weather reports into earthquakes. APRS `/_` is a weather
+station; the actual earthquake symbol is alternate-table `\Q`. Reference:
+[APRS symbol tables](https://www.aprs.org/symbols-win.html).
+
+Replace the primary weather artwork with clearly legible, font-independent
+white **WX** lettering in the blue circle, matching the established weather
+appearance. Coordinate with the APRSERJX fix and reuse its rendering regression.
+Verify position/WX packet decoding retains table `/` and symbol `_`, check the
+actual packaged SVG at normal and enlarged map sizes in Basic and Full maps,
+and verify a genuine `\Q` earthquake still keeps its own symbol. Preserve
+alternate/overlaid weather symbols and do not relabel every station carrying
+weather data. Keep temperatures, labels, SSIDs and click targets intact.
+
+This entry records the report and diagnosis; it does not claim a Windows repair
+or release. No private screenshots or email bodies are committed. No email reply
+is requested.
+
 ## Reference revisions and starting point
 
 - Linux reference: [APRSERJX 2026.12.15.0750](https://github.com/kj4dxk/APRSERJX/releases/tag/2026.12.15.0750),
