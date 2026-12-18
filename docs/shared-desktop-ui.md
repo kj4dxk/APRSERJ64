@@ -29,3 +29,7 @@ The pinned core owns assets/aprs-symbols: canonical SVGs, native PNG derivatives
 and an integrity manifest. The app consumes these resources directly; see
 shared/aprs-core/SHARED-ARTWORK.md before changing artwork. Platform UI and
 application branding stay in their host repositories.
+
+The core also supplies the shared tocalls.json device catalog and aprs_servers.json
+first-run server presets at their existing classpath paths. Saved server settings
+and user-selected device catalogs continue to override these bundled defaults.
