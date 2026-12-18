@@ -1,5 +1,3 @@
-2026.12.08.2323
+2026.12.18.0802
 
-Position reports with latitude ambiguity, including VK6PV-1, now use the same precision for both coordinates even when longitude includes all its digits. Packet Monitor accepts these valid reports.
-
-The selected station's map trail now breaks across gaps greater than 500 km. Nearby positions continue to form a trail. The limit is under History storage. Set it to zero to connect distant points again. Recorded positions and exports retain their original coordinates.
+Primary weather stations now show white WX lettering on a blue circle in Basic and Full maps. Earthquakes and numbered weather overlays retain their distinct symbols.

@@ -5,7 +5,7 @@ to Windows while preserving existing Windows features, portable profiles and nat
 integration. This file is an implementation brief, not a completed-work report.
 No emails are requested.
 
-## December 18: Greg's weather-symbol report — open Windows action
+## December 18: Greg's weather-symbol report — Windows fix verified
 
 Greg Depew (KB3KBR) reported December 18 at 06:52 EST that the updated Windows
 map now stays positioned correctly, but weather stations look like earthquake
@@ -28,18 +28,15 @@ and verify a genuine `\Q` earthquake still keeps its own symbol. Preserve
 alternate/overlaid weather symbols and do not relabel every station carrying
 weather data. Keep temperatures, labels, SSIDs and click targets intact.
 
-This entry records the report and diagnosis; it does not claim a Windows repair
-or release. No private screenshots or email bodies are committed. No email reply
-is requested.
+### Windows verification for 2026.12.18.0802
 
-Linux reference fix is now pushed in
-[APRSERJX 613a24a](https://github.com/kj4dxk/APRSERJX/commit/613a24ac75dc3ab018875d4f7f8274a49f00a13b).
-Port its `assets/aprs-symbols/primary/5f.svg` and
-`WeatherSymbolRenderingTest.kt`. The test fails on the old artwork and passes
-with the replacement at 24/32/48 pixels; the complete Kubuntu suite passes 318
-cases with five optional skips. Basic and Full map checks show WX, a numbered
-weather overlay and the genuine earthquake symbol together. The Linux fix is
-unreleased; .0750 downloads still contain the earlier artwork.
+Windows uses the primary weather SVG from [APRSERJX 613a24a](https://github.com/kj4dxk/APRSERJX/commit/613a24a).
+The original waveform failed the two-letter check at 24 pixels. All three
+WeatherSymbolRenderingTest cases passed against the packaged Windows JAR.
+They check packet identities, separate WX strokes at 24, 32 and 48 pixels,
+and the foreground shared by Basic and Full maps with weather, numbered
+weather and earthquake symbols together. These were automated rendering
+checks. No station selection, packet decoding or map placement logic changed.
 
 ## Reference revisions and starting point
 
