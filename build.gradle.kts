@@ -56,10 +56,6 @@ tasks.processResources {
         from(bleOutput) { include("APRSERJ64.BleKiss.exe"); into("windows") }
     }
     from("version.txt")
-    from("assets/aprs-symbols") {
-        include("primary/*.svg", "alternate/*.svg")
-        into("aprs-symbols")
-    }
 }
 
 compose.desktop {

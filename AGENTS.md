@@ -7,6 +7,10 @@ Current Windows developer handoff
 
 Configuration policy
 
+- APRS symbol artwork comes from `shared/aprs-core/assets/aprs-symbols` through
+  the core runtime JAR. Edit the canonical core files and update the tested pin;
+  do not reintroduce an application-local symbol table.
+
 - User-facing service addresses, map sources, limits, feature preferences and APRS
   server presets belong in portable settings.toml. Do not embed runtime endpoints
   in UI or connection code. Bundled resources may seed first-run defaults only.

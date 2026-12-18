@@ -22,3 +22,10 @@ A shared UI change must be checked in both desktop apps before advancing their
 submodule pins. Keep application-specific models out of the UI module; add explicit
 values, content slots and callbacks instead. Native runtime dependencies stay with
 each executable. Clone application repositories with recursive submodules.
+
+## Shared APRS artwork
+
+The pinned core owns assets/aprs-symbols: canonical SVGs, native PNG derivatives
+and an integrity manifest. The app consumes these resources directly; see
+shared/aprs-core/SHARED-ARTWORK.md before changing artwork. Platform UI and
+application branding stay in their host repositories.
