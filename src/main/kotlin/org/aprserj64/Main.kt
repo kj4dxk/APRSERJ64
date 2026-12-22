@@ -1035,7 +1035,7 @@ private data class MessageGroup(val server:String,val name:String)
                     HelpText("Advertise my presence on beacons",fontSize=12.sp)
                 }
                 HelpText(when(category) {
-                    DiscoveryList.PRESENT -> "Stations heard with the O overlay in the last 15 minutes. Some symbols use O for other purposes."
+                    DiscoveryList.PRESENT -> "Stations heard with [OP] or a legacy O overlay in the last 15 minutes. O overlays can have other meanings."
                     DiscoveryList.CAPABLE -> "Stations that advertised messaging in a position report in the last 24 hours."
                     DiscoveryList.REPLIES -> "Replies heard in the last 15 minutes, sent back to the original station within 15 minutes."
                 },fontSize=12.sp,color=Muted)

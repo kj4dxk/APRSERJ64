@@ -13,8 +13,13 @@ internal data class ChatCandidate(val call:String, val time:Long, val detail:Str
 internal const val PRESENCE_WINDOW = 15 * 60_000L
 private const val REPLY_WINDOW = 15 * 60_000L
 
-internal fun operatorBeaconFormat(format:BeaconFormat,enabled:Boolean,lastInput:Long,now:Long):BeaconFormat =
-    if(enabled && lastInput>0 && now-lastInput in 0 until PRESENCE_WINDOW) format.copy(table='O') else format
+// A symbol-table overlay changes the meaning of primary symbols. Keep presence in the comment.
+private const val OPERATOR_MARKER = "[OP]"
+internal fun operatorBeaconComment(comment:String,enabled:Boolean,lastInput:Long,now:Long):String {
+    if(!enabled || lastInput<=0 || now-lastInput !in 0 until PRESENCE_WINDOW) return comment
+    val marked = if(comment.isEmpty()) OPERATOR_MARKER else comment+" "+OPERATOR_MARKER
+    return if(marked.length<=120) marked else comment
+}
 
 internal class ChatDiscovery {
     private val present = mutableMapOf<String,ChatCandidate>()
@@ -41,7 +46,8 @@ internal class ChatDiscovery {
         when(val type=packet.payload.firstOrNull()) {
             '!', '=', '/', '@', '\'', '`' -> {
                 val station=AprsProtocol.parse(packet.line(),now) ?: return
-                if(station.symbolTable=='O') present[call]=ChatCandidate(call,now,"O overlay reported")
+                if(station.comment.endsWith(OPERATOR_MARKER)) present[call]=ChatCandidate(call,now,"Operator present")
+                else if(station.symbolTable=='O') present[call]=ChatCandidate(call,now,"O overlay reported")
                 else present.remove(call)
                 val messaging=when(type) {
                     '=', '@' -> true

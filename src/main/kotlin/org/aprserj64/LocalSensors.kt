@@ -60,12 +60,12 @@ object LocalSensors {
   val p=model.settings
   val position=model.beaconState.value.position?.takeIf {it.current}?:error("Weather needs a current position")
   val name=if(p.getProperty("weatherstation.report_type")=="object")p.getProperty("weatherstation.object").also {require(it.isNotBlank()) {"Enter the remote weather object's name, or select station weather reports"}} else ""
-  return weatherPacket(weatherStationCall(p,model.account.value),position,weather,name) {format->model.stationBeaconFormat(format.copy(messaging=p.getProperty("beacon.messaging","true").toBoolean()),now)}
+  return weatherPacket(weatherStationCall(p,model.account.value),position,weather,name) {format->format.copy(messaging=p.getProperty("beacon.messaging","true").toBoolean())}
  }
 }
 
 internal fun weatherPacket(call:String,position:BeaconPosition,weather:AprsWeather,name:String="",formatForActivity:(BeaconFormat)->BeaconFormat={it}):String {
- // Presence overlays used by ordinary position beacons must not change the standard WX symbol table.
+ // Always use the standard WX symbol and keep the weather fields unmodified.
  val format=formatForActivity(BeaconFormat(table='/',symbol='_',timestamp=BeaconTimestamp.DHM,compressed=false,courseSpeed=false,altitude=false)).copy(table='/',symbol='_')
  val fields=WxNow.weatherFields(weather)
  return if(name.isBlank())BeaconPackets.position(call,position,format,fields)

@@ -9,12 +9,19 @@ class ChatDiscoveryTest {
     private fun message(from:String,to:String,text:String,t:Long) =
         tracker.observe(AprsMessages.unnumbered(from,to,text).trimEnd(),t)
 
-    @Test fun beaconUsesTemporaryOverlayOnlyWhileActiveAndEnabled() {
-        val format=org.aprsfoundation.core.BeaconFormat(table='5')
-        assertEquals('O',operatorBeaconFormat(format,true,1,1).table)
-        assertEquals(format,operatorBeaconFormat(format,true,1,PRESENCE_WINDOW+1))
-        assertEquals(format,operatorBeaconFormat(format,false,1,1))
-        assertEquals(format,operatorBeaconFormat(format,true,0,10))
+    @Test fun activityNeverReplacesSymbolsOrTruncatesComments() {
+        val position=BeaconPosition(AprsFix(28.5,-81.2,1000))
+        for(code in listOf("/l","/$","/R","5#","\\Q")) {
+            val format=BeaconFormat(table=code[0],symbol=code[1])
+            val line=BeaconPackets.position("W1AAA",position,format,operatorBeaconComment("Test",true,1,1))
+            val station=assertNotNull(AprsProtocol.parse(line.trimEnd(),1))
+            assertEquals(code,station.symbolTable.toString()+station.symbol)
+            assertTrue(line.trimEnd().endsWith("Test [OP]"))
+        }
+        assertEquals("x".repeat(120),operatorBeaconComment("x".repeat(120),true,1,1))
+        assertEquals("",operatorBeaconComment("",true,1,PRESENCE_WINDOW+1))
+        assertEquals("",operatorBeaconComment("",false,1,1))
+        assertEquals("",operatorBeaconComment("",true,0,10))
     }
 
     @Test fun ownBeaconReportsMessagingWhileActiveAndIdle() {
@@ -23,15 +30,16 @@ class ChatDiscoveryTest {
             BeaconFormat(compressed=true),BeaconFormat(micE=true))) {
             for(elapsed in listOf(899_999L,900_000L)) {
                 val now=1000+elapsed
-                val wire=BeaconPackets.position("W1AAA",position,operatorBeaconFormat(format,true,1000,now)).trimEnd()
+                val wire=BeaconPackets.position("W1AAA",position,format,operatorBeaconComment("",true,1000,now)).trimEnd()
                 val payload=wire.substringAfter(':')
                 when {
                     format.micE -> assertEquals('`',payload[9])
                     format.timestamp==BeaconTimestamp.NONE -> assertEquals('=',payload.first())
                     else -> assertEquals('@',payload.first())
                 }
-                assertEquals(if(elapsed<900_000) 'O' else format.table,AprsProtocol.parse(wire,now)?.symbolTable)
+                assertEquals(format.table,AprsProtocol.parse(wire,now)?.symbolTable)
                 tracker.observe(wire,now)
+                assertEquals(elapsed<900_000, calls(DiscoveryList.PRESENT,now).contains("W1AAA"),wire)
                 assertEquals(listOf("W1AAA"),calls(DiscoveryList.CAPABLE,now))
             }
         }
