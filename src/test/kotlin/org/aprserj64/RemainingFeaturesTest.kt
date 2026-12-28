@@ -9,6 +9,23 @@ import org.aprsfoundation.core.*
 import kotlin.test.*
 
 class RemainingFeaturesTest {
+ @Test fun monitorPathsDoNotClaimLocalHearing() {
+  val views=StationViews()
+  for(path in listOf("qAR,N1IGT","TCPIP*","TCPXX*","WIDE1-1*,qAO,N1IGT")) {
+   views.receive("VHF","N0ABC>APRS,$path:>test")
+   val info=views.stations.value.getValue("N0ABC")
+   assertFalse(info.direct)
+   assertFalse(info.rf)
+  }
+  views.receive("VHF","N1IGT>APRS:}N0ABC>APRS:>wrapped")
+  assertFalse(views.stations.value.getValue("N0ABC").rf)
+  views.receive("VHF","N0ABC>APRS,N1DIG*:>via digi")
+  assertTrue(views.stations.value.getValue("N0ABC").rf)
+  assertFalse(views.stations.value.getValue("N0ABC").direct)
+  views.receive("VHF","N0ABC>APRS:>direct")
+  assertTrue(views.stations.value.getValue("N0ABC").direct)
+ }
+
  @Test fun stationViewRecognizesInternetTelemetrySender() {
   val views=StationViews()
   views.receive("APRS-IS","EL-OE4XBJ>RXTLM-1,TCPIP,qAR,OE4XBJ:T#446,0.00,0.01,0,1,0.0,00000000,TetraLogic")

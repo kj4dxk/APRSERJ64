@@ -29,7 +29,8 @@ class StationViews(private val home:java.nio.file.Path?=null,private val setting
  @Synchronized fun receive(port:String,line:String,time:Long=System.currentTimeMillis(),rf:Boolean=port!="APRS-IS") {
   val outer=RadioPacket.parse(line,receiveOnly=true)?:return
   val p=outer.content(receiveOnly=true)?:return
-  val direct=rf && outer===p && p.usedHops==0
+  val local=rf && AprsSpatial.heardOnRadio(outer)
+  val direct=local && AprsSpatial.directlyHeard(outer)
   val lifetime=(setting("radio.heard_seconds")?.toLongOrNull()?:1800)*1000
   directTimes.entries.removeAll {time-it.value>lifetime};igateTimes.entries.removeAll {time-it.value>lifetime}
   if(direct)directTimes[p.source]=time
@@ -38,7 +39,7 @@ class StationViews(private val home:java.nio.file.Path?=null,private val setting
   val s=AprsProtocol.parse(line,time)
   val call=s?.callsign?:p.source
   val previous=stations.value[call]
-  val metadata=StationMetadata(call,time,rf || previous?.rf==true,
+  val metadata=StationMetadata(call,time,local || previous?.rf==true,
    StationCapabilities.messageCapable(p.payload) || previous?.messageCapable==true,
    platform(p.destination,p.payload),
    s?.let {StationCapabilities.frequency(it.comment)}?:previous?.frequency,

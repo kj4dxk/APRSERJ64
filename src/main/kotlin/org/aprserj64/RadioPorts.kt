@@ -67,10 +67,10 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
                 return@withLock
             }
             router.observeRf(name,packet,now)
-            if(!packet.payload.startsWith('}')) {
+            if(AprsSpatial.heardOnRadio(packet)) {
                 if(packet.usedHops<=maximumHops)localHeard[packet.source]=packet.usedHops to now
                 localHeard.entries.removeIf {now-it.value.second>heardMillis}
-                if(packet.usedHops==0)directHeard[packet.source]=now
+                if(AprsSpatial.directlyHeard(packet))directHeard[packet.source]=now
                 directHeard.entries.removeIf {now-it.value>heardMillis}
                 if(heardHours.size<4096 || heardHours.containsKey(packet.source)) {
                     val h=heardHours.getOrPut(packet.source){LongArray(48)};val hour=now/3600000;val index=(hour%24).toInt()*2
