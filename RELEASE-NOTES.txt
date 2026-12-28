@@ -1,3 +1,5 @@
-2026.12.18.0802
+APRSERJ64 2026.12.28.0802
 
-Primary weather stations now show white WX lettering on a blue circle in Basic and Full maps. Earthquakes and numbered weather overlays retain their distinct symbols.
+- View → Sort by → Nearest first shows each distance in your display units. It uses current GPS or your confirmed fixed position, falling back to the map center or receive-area center. The station pane identifies the reference.
+- View → Map symbols lets you combine WX, Digis, IGates and HF or choose individual symbols. Station lists and messages remain available.
+- View → Receive area lets you save the APRS-IS server while disconnected and enter a radius in miles or kilometers. Saving custom terms updates an active connection. Custom mode no longer adds map areas when you pan.

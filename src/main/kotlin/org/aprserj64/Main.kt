@@ -252,14 +252,32 @@ fun main(args: Array<String>) {
         if(!demo && saved!=model.settings.getProperty("display.tracking_calls")) model.updateFeature("display.tracking_calls",saved)
     }
     var search by remember {mutableStateOf(model.settings.getProperty("display.search"))}
+    val mapSymbols=remember(settingsRevision) {MapSymbols.decode(model.settings.getProperty(MapSymbols.key))}
+    var chooseSymbols by remember {mutableStateOf(false)}
+    if(chooseSymbols) MapSymbolDialog(model.settings.getProperty(MapSymbols.key),{chooseSymbols=false}) {
+        model.updateFeature(MapSymbols.key,it)
+    }
     var kind by remember {mutableStateOf(model.settings.getProperty("display.kind"))}
     var sort by remember {mutableStateOf(model.settings.getProperty("display.sort"))}
     val notices by model.activity.notices.collectAsState()
     val metadata by model.views.stations.collectAsState()
-    val filtered=stations.filter {station->
-        station.callsign.contains(search,true) &&
-        stationKind(station,kind,metadata,model.archive.objects.value)
-    }.let {list->when(sort) {"recent"->list.sortedByDescending {it.heardAtMillis};"distance"->list.sortedBy {AdaptiveBeaconPolicy.distance(AprsFix(model.settings.getProperty("position.latitude").toDouble(),model.settings.getProperty("position.longitude").toDouble(),0),AprsFix(it.latitude,it.longitude,0))};else->list.sortedBy {it.callsign}}}
+    val distanceOrigin=if(sort=="distance") stationDistanceOrigin(beacon,model.settings) {
+        mainMapCamera.value?.center?.let {AprsFix(it.latitude,it.longitude,0)}
+    } else null
+    val distances=remember(stations,distanceOrigin) {
+        distanceOrigin?.let { stationDistances(stations,it.fix) }.orEmpty()
+    }
+    val objectNames by model.archive.objects.collectAsState()
+    val filtered=remember(stations,search,kind,metadata,objectNames,sort,distances) {
+        val matches=stations.filter {station->
+            station.callsign.contains(search,true) && stationKind(station,kind,metadata,objectNames)
+        }
+        when(sort) {
+            "recent" -> matches.sortedByDescending {it.heardAtMillis}
+            "distance" -> nearestStations(matches,distances)
+            else -> matches.sortedBy {it.callsign}
+        }
+    }
 
     var settings by remember { mutableStateOf(false) }
     LaunchedEffect(setupIssue) {if(setupIssue!=null) settings=true}
@@ -459,6 +477,10 @@ fun main(args: Array<String>) {
                     }
                     "View" -> {
                         CommandGroup("Station filter"){ChoiceMenu("Show",kind,stationKinds,Modifier.width(185.dp)){kind=it;if(it=="all") search=""}}
+                        CommandGroup("Map filter"){
+                            Command(if(mapSymbols===MapSymbols.all) "Map symbols…" else "Symbols ("+mapSymbols.size+")…"){chooseSymbols=true}
+                            Command("Receive area…"){navigate("settings:Operating")}
+                        }
                         CommandGroup("Order"){ChoiceMenu("Sort by",sort,stationSort,Modifier.width(150.dp)){sort=it}}
                         CommandGroup("Tracking"){Command("Track selected",selected!=null && selected !in tracking && tracking.size<8){selected?.let(tracking::add)}}
                     }
@@ -515,6 +537,7 @@ fun main(args: Array<String>) {
 
                 ChoiceMenu("Show",kind,stationKinds,Modifier.fillMaxWidth()) {kind=it}
                 ChoiceMenu("Sort by",sort,stationSort,Modifier.fillMaxWidth()) {sort=it}
+                if(distanceOrigin!=null) HelpText("Distance from "+distanceOrigin.label,fontSize=12.sp,color=Muted)
                 HelpText("${filtered.size} / ${stations.size}",Modifier.padding(vertical=6.dp),fontSize=16.sp,help="${filtered.size} stations match the current list filters out of ${stations.size} received stations. Search, category and age limits affect this count.")
                 if(search.isNotBlank() || kind!="all") HelpTextButton(UiHelp.action("Clear filters"),onClick={search="";kind="all"}) {HelpText("Clear filters")}
                 if(account.isBlank()) {
@@ -531,7 +554,9 @@ fun main(args: Array<String>) {
                 LazyColumn(Modifier.fillMaxSize().padding(end=12.dp),state=listState) { items(filtered,key={it.callsign}) { station ->
                     ContextMenuArea(items={stationMenu(station.callsign)}) {
                     Column(Modifier.fillMaxWidth().clickable { selectStation(station.callsign) }.padding(vertical=if(compact)4.dp else 10.dp)) {
-                        HelpText(TacticalPreferences.aliases(model.settings)[station.callsign]?.let {"$it (${station.callsign})"} ?: station.callsign,color=if(selected==station.callsign) Accent else MaterialTheme.colors.onSurface,fontWeight=FontWeight.Bold)
+                        val stationName=TacticalPreferences.aliases(model.settings)[station.callsign]?.let {"$it (${station.callsign})"} ?: station.callsign
+                        val distance=distances[station.callsign]?.let {DisplayUnits.from(model.settings).distance(it)}
+                        HelpText(if(distance==null) stationName else "$stationName · $distance",color=if(selected==station.callsign) Accent else MaterialTheme.colors.onSurface,fontWeight=FontWeight.Bold)
                         val subtitle=stationSubtitle(station,model.settings.getProperty("display.station_secondary","time"),metadata[station.callsign]?.path.orEmpty())
                         if(subtitle.isNotBlank())HelpText(subtitle,fontSize=12.sp,color=Muted,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     } }; Divider(color=Color(0xFF2B3D46))
@@ -563,7 +588,7 @@ fun main(args: Array<String>) {
                     if(!showStations) Command("Show stations list"){if(mapFocus)saveFlag("display.map_focus",false);saveFlag("display.stations_visible",true)}
                     if(!showChat && (mapFocus || rows.any {it.unread})) Command("Show messages ("+rows.count {it.unread}+")"){showMessages()}
                 }
-                val mapStations = (localStations + filtered + listOfNotNull(stations.firstOrNull { (mainFollow || mapRequest?.action=="locate") && it.callsign==selected })).distinctBy { it.callsign }
+                val mapStations = (localStations + filtered.filter {MapSymbols.allows(mapSymbols,it)} + listOfNotNull(stations.firstOrNull { (mainFollow || mapRequest?.action=="locate") && it.callsign==selected })).distinctBy { it.callsign }
                 if(mainFollow && selected!=null && mapStations.none {it.callsign==selected}) HelpText("Waiting for a position from "+selected)
                 val archived by model.archiveMap.stations.collectAsState()
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -575,8 +600,8 @@ fun main(args: Array<String>) {
                             if(areas.isEmpty()) archived else archived.filter {s->areas.any {s.latitude in it.south..it.north && s.longitude in it.west..it.east}}
                         }
                     }
-                    val points=remember(mapStations,visibleArchive) {
-                        if(visibleArchive.isEmpty()) mapStations else (mapStations+visibleArchive).distinctBy {it.callsign}
+                    val points=remember(mapStations,visibleArchive,mapSymbols) {
+                        if(visibleArchive.isEmpty()) mapStations else (mapStations+visibleArchive.filter {MapSymbols.allows(mapSymbols,it)}).distinctBy {it.callsign}
                     }
                     key(mapConfigurationKey(model)) {MapPanel(points,selected,model,beaconCenter,Modifier.fillMaxSize(),editorEscape=escape,stationMenu=::stationMenu,openSources={if(mapFocus)saveFlag("display.map_focus",false);sourceManager=!sourceManager},openLocation={if(mapFocus)saveFlag("display.map_focus",false);locationPanel=true},onDetail={title,text->if(mapFocus)saveFlag("display.map_focus",false);mapDetail=title to text;detailsPanel=true},request=mapRequest,onCamera={mainMapCamera.value=it;model.recordMapView(it.center.latitude,it.center.longitude,it.zoom)}) { selectStation(it);openTool("Station") }}
                 }

@@ -22,6 +22,7 @@ object FeaturePreferences {
   BeaconField("messaging.sms_contacts","Saved SMS numbers","[]",SettingKind.STRINGS),
   BeaconField("display.search","Station search",""),
   BeaconField("display.units","Display units","imperial",choices=listOf("imperial","metric")),
+  BeaconField(MapSymbols.key,"Map symbol filter","*"),
   BeaconField("display.kind","Station type","all",choices=listOf("all","weather","moving","objects","rf","message-capable","frequency","frequency-issues","telemetry","status","altitude","direct-rf","igates","ambiguous","mic-e")),
   BeaconField("display.sort","Station sorting","callsign",choices=listOf("callsign","recent","distance")),
   BeaconField("display.maximum_age_minutes","Station age limit (minutes)","30",SettingKind.INTEGER),

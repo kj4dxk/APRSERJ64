@@ -54,7 +54,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         val calls=contacts.flatMap {listOf(it,it+"-*")}+(trackedCalls+lookupCalls+listOfNotNull(followedCall)).filter(AprsProtocol::validCallsign)
         val desired=if(calls.isEmpty()) baseFilter else baseFilter+" b/"+calls.distinct().joinToString("/")
         if(desired.length<=AprsFilters.MAX_FILTER_LENGTH) {
-            connection.receiveFilter.value=recentAreas.compose(desired,AprsFilters.MAX_FILTER_LENGTH)
+            connection.receiveFilter.value=if(settings.getProperty("operating.filter_mode")=="custom") desired else recentAreas.compose(desired,AprsFilters.MAX_FILTER_LENGTH)
         }
         else error.value="Receive filter is full. Remove saved calls or shorten the custom filter."
     }
@@ -334,7 +334,7 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             val beaconChanged=previousEntities!=entities || changed.any {key->
                 listOf("position.","beacon.","status.","odometer.").any(key::startsWith)
             }
-            val internetChanged=changed.any {it in setOf("endpoint","passcode","latitude","longitude","radiusKm","connectivity.failover",NetworkResource.APRS_IS.key) || it.startsWith("operating.filter")}
+            val internetChanged=OperatingPreferences.filterTerms(previous)!=OperatingPreferences.filterTerms(settings) || changed.any {it in setOf("endpoint","passcode","latitude","longitude","radiusKm","connectivity.failover",NetworkResource.APRS_IS.key) || it.startsWith("operating.filter")}
             if(radioChanged) startPorts()
             else radio?.let {current->
                 if(previousPorts!=ports && !demo.value) current.updatePorts(ports)

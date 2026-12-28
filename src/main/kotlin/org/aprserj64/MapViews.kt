@@ -95,7 +95,8 @@ internal fun navigationSummary(model:AppModel,station:AprsStation):String {
     if(error.isNotEmpty())HelpText(error,color=MaterialTheme.colors.error)
    }
    DesktopMapHost(window) {
-    val visible=stations.filter {it.callsign==call || it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
+    val symbols=remember(model.settingsRevision.collectAsState().value) {MapSymbols.decode(model.settings.getProperty(MapSymbols.key))}
+    val visible=stations.filter {it.callsign==call || MapSymbols.allows(symbols,it) && it.callsign.contains(preferences.getProperty("display.search"),true) && stationKind(it,preferences.getProperty("display.kind"),model.views.stations.value,model.archive.objects.value)}
     Row(Modifier.weight(1f).fillMaxWidth()) {
      key(mapConfigurationKey(model,preferences)) {MapPanel(visible,call,model,null,Modifier.weight(1f).fillMaxHeight(),forceFollow=true,viewSettings=preferences,stationMenu=stationMenu,request=request,onCamera={camera=it},openLocation={location=true},onDetail={title,text->detail=title to text;details=true},openSources={sources=!sources}) {}}
      if(sources) MapSourceManager(model,Modifier.width(350.dp).fillMaxHeight(),sourceDraft){sources=false}

@@ -70,8 +70,7 @@ import kotlinx.serialization.json.*
                         HelpText("Public OpenStreetMap is for normal interactive viewing. Do not use offline bulk downloads with that preset.")
                     }
                     if(selected=="Operating") {
-                        SettingField(receiveRadiusField,values)
-                        HelpText("Range uses the connection coordinates; moving follows your last APRS-IS position. Custom uses only your filter terms plus delivery to your callsign. Example: b/N1CALL d/RS0ISS*")
+                        ReceiveAreaFields(values)
                     }
                     val section=selected.lowercase()
                     if(selected=="Logging" || selected=="FullFeed") HelpText("Full-feed archive: ${model.fullFeed.status.collectAsState().value}")
@@ -112,6 +111,8 @@ import kotlinx.serialization.json.*
                 HelpButton(UiHelp.action("Save"),onClick={
                     try {
                         val props=properties(mergePreferenceEdits(baselineSettings,values.toMap(),model.settings.entriesMap())); val entityProps=objects.map {properties(it)}
+                        require(props.getProperty("radiusKm").toIntOrNull() in 1..500) {"Enter a valid radius in Receive area & filters."}
+                        org.aprsfoundation.core.AprsEndpoint.parse(props.getProperty("endpoint"))
                         BeaconConfiguration(props,entityProps); ServicePreferences.validate(props)
                         if(model.ports.map {it.entriesMap()}!=baselinePorts || model.entities.map {it.entriesMap()}!=baselineObjects)
                             failure="Settings changed in another window. Close and reopen this editor before saving."
@@ -135,6 +136,14 @@ import kotlinx.serialization.json.*
         return
     }
     val value=values[field.key] ?: field.default
+    if(field.key==MapSymbols.key) {
+        var open by remember {mutableStateOf(false)}
+        HelpOutlinedButton("Choose symbols to show on the map",onClick={open=true}) {
+            Text("Map symbol filter · "+MapSymbols.decode(value).size+" selected")
+        }
+        if(open) MapSymbolDialog(value,{open=false}) {values[field.key]=it;true}
+        return
+    }
     if(field.key in listOf("beacon.symbol","symbol")) {
         var picker by remember {mutableStateOf(false)}
         val table=values[if(field.key=="symbol") "symbol_table" else "beacon.symbol_table"]?.singleOrNull() ?: '/'
