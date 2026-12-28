@@ -54,3 +54,29 @@ name = "AEA PK-88"
 protocol = "AEA PK-88 (KISS)"
 transport = "serial"
 enabled = false
+[[port_presets]]
+name = "HF KISS"
+protocol = "Simply(KISS)"
+transport = "tcp"
+endpoint = ""
+enabled = false
+transmit = false
+beacon_path = ""
+message_path = ""
+is_to_rf = false
+rf_to_is = false
+objects = false
+digi_transforms = []
+notes = "Run alongside a separate VHF port. Enter the modem's network KISS host and port. For VARA HF use its KISS interface on a dedicated VARA frequency, never a conventional APRS channel. Direct path, receive only until you enable TX."
+
+[[port_presets]]
+name = "VHF KISS"
+protocol = "Simply(KISS)"
+transport = "tcp"
+endpoint = ""
+enabled = false
+transmit = false
+is_to_rf = false
+rf_to_is = false
+objects = false
+notes = "Run alongside HF. Choose a separate TNC or software modem endpoint, or a different KISS channel on a multi-client TCP modem. Check paths before enabling transmit."

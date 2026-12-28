@@ -113,8 +113,12 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
     val entities get() = store.entities
     val ports get() = store.ports
     val portPresets get() = store.portPresets.let { saved ->
-        if(saved.any {it.getProperty("protocol")==PortPreferences.PK88}) saved
-        else saved + PortPresets.defaults().first {it.getProperty("protocol")==PortPreferences.PK88}
+        saved + PortPresets.defaults().filter { preset ->
+            when (val name = preset.getProperty("name")) {
+                "HF KISS", "VHF KISS" -> saved.none { it.getProperty("name").equals(name,true) }
+                else -> preset.getProperty("protocol")==PortPreferences.PK88 && saved.none { it.getProperty("protocol")==PortPreferences.PK88 }
+            }
+        }
     }
     val settingsRevision=MutableStateFlow(0L)
     val beaconState=MutableStateFlow(BeaconState(settings.getProperty("beacon.enabled").toBoolean()))

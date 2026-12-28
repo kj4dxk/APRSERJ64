@@ -583,6 +583,7 @@ private fun profileDescription(protocol: String)=when(protocol) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 when(step) {
                     0->{
+                    HelpText("HF + VHF together? Add one port per band. Use separate devices or distinct channels on a multi-client network TNC. Both can listen at once.",fontSize=12.sp)
                     presets.forEach {preset->HelpOutlinedButton(UiHelp.action(preset.getProperty("name")),onClick={
                         values.clear();values.putAll(preset.entriesMap());values["name"]=draft.uniqueName(preset.getProperty("name"));values["enabled"]="true"
                         useGps=values["protocol"] in PortPreferences.gpsProtocols;step=1
@@ -612,7 +613,7 @@ private fun profileDescription(protocol: String)=when(protocol) {
                             if(!receiveOnly) {
                                 RouteSwitch("Radio transmit","Enable outgoing packets on this port.",values["transmit"]=="true") {values["transmit"]=it.toString()}
                                 RouteSwitch("APRS-IS → RF","Deliver messages to recently heard stations.",values["is_to_rf"]=="true") {values["is_to_rf"]=it.toString()}
-                                HelpText("Station beacons, messages and assigned objects are connected by default.",fontSize=12.sp,color=WorkspaceMuted)
+                                HelpText("Check beacon, message and object routing for each port before transmitting.",fontSize=12.sp,color=WorkspaceMuted)
                                 HelpText("Beacon path: ${values["beacon_path"]}\nMessage path: ${values["message_path"]}",fontSize=12.sp)
                                 if(protocol in rawRadioProtocols) RouteSwitch("WIDE1 fill-in digipeater","Repeat matching WIDE1-1 packets on this radio.",values["digipeater"]=="true") {values["digipeater"]=it.toString()}
                             }

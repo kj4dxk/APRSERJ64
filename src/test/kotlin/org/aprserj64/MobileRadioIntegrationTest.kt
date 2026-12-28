@@ -47,6 +47,36 @@ class MobileRadioIntegrationTest {
             result
         }
 
+    @Test fun simultaneousBandsUseSeparateKissPorts(): Unit = runBlocking {
+        val home=Files.createTempDirectory("dual-band-").also(PortableHome::prepare)
+        listener().use { hf -> listener().use { vhf ->
+            val settings=SettingsStore(home)
+            settings.values.putAll(mapOf("callsign" to "N0ABC","autoConnect" to "false","beacon.enabled" to "false"))
+            settings.ports=listOf("HF" to hf,"VHF" to vhf).map { (band,server) ->
+                settings.portPresets.single {it.getProperty("name")==band+" KISS"}.clone().let { it as java.util.Properties }.apply {
+                    assertEquals("false",getProperty("transmit"))
+                    if(band=="HF") assertTrue(PortConfig(this).path("message_path").isEmpty())
+                    setProperty("enabled","true")
+                    setProperty("endpoint","127.0.0.1:"+server.localPort)
+                }
+            }
+            settings.save()
+            AppModel(home).use { app -> accept(hf).use { h -> accept(vhf).use { v ->
+                fun frame(call:String)=Kiss.encode(RadioPacket(call,"APRS",emptyList(),"!4903.50N/07201.75W>"),0)
+                h.send(frame("N0HF"))
+                v.send(frame("N0VHF"))
+                await { app.stations.value.map {it.callsign}.containsAll(listOf("N0HF","N0VHF")) }
+                h.close()
+                v.send(frame("N1VHF"))
+                await { app.stations.value.any {it.callsign=="N1VHF"} }
+                accept(hf).use { again ->
+                    again.send(frame("N1HF"))
+                    await { app.stations.value.any {it.callsign=="N1HF"} }
+                }
+            } } }
+        } }
+    }
+
     @Test fun voyagerMicEReachesStationListWithSameBaseCall(): Unit = runBlocking {
         val home=Files.createTempDirectory("aprserj64-voyager-").also(PortableHome::prepare)
         listener().use {rf->
