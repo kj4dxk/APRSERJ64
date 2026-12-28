@@ -1,5 +1,5 @@
-APRSERJ64 2026.12.28.0802
+APRSERJ64 2026.12.28.0911
 
-- View → Sort by → Nearest first shows each distance in your display units. It uses current GPS or your confirmed fixed position, falling back to the map center or receive-area center. The station pane identifies the reference.
-- View → Map symbols lets you combine WX, Digis, IGates and HF or choose individual symbols. Station lists and messages remain available.
-- View → Receive area lets you save the APRS-IS server while disconnected and enter a radius in miles or kilometers. Saving custom terms updates an active connection. Custom mode no longer adds map areas when you pan.
+- APRS-IS paths and third-party reports arriving through a TNC no longer qualify the reported station as locally heard or directly reachable by radio.
+- Station filters, radio contact lists and chat routing now use the same shared-core rules. Forwarded positions remain visible on the map.
+- Download APRSERJ64.exe and replace the previous executable in the same folder to keep your settings.
