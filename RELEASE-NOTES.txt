@@ -1,5 +1,6 @@
-APRSERJ64 2026.12.28.0911
+APRSERJ64 2026.12.28.2013
 
-- APRS-IS paths and third-party reports arriving through a TNC no longer qualify the reported station as locally heard or directly reachable by radio.
-- Station filters, radio contact lists and chat routing now use the same shared-core rules. Forwarded positions remain visible on the map.
-- Download APRSERJ64.exe and replace the previous executable in the same folder to keep your settings.
+- In Radio & GPS ports, use + Add port twice to set up HF KISS and VHF KISS. Existing profiles also get these choices.
+- Each preset starts receive-only with Internet gating off. HF starts with no digipeater path. Set separate modem endpoints or distinct channels on a multi-client KISS server.
+- Verified simultaneous reception and independent reconnection with simulated modems. Physical radios, VARA HF and KAM Plus command switching have not been tested.
+- Replace APRSERJ64.exe in the existing folder to keep your settings.
