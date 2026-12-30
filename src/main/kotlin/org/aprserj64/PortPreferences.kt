@@ -41,6 +41,10 @@ object PortPreferences {
         BeaconField("is_to_rf","Gate messages to local RF stations","true",b),
         BeaconField("beacon","Station beacon on this port","true",b),
         BeaconField("beacon_path","Beacon path","WIDE1-1,WIDE2-1"),
+        BeaconField("rf_ssid","Station SSID on this radio (blank inherits login)",""),
+        BeaconField("message_paths","Message presets · separate paths with ; (DIRECT for no hops)",""),
+        BeaconField("message_choice","Message preset (0 uses normal path)","0",i),
+        BeaconField("report_paths","Rotate 1–3 position, status and WX paths · separate with ;",""),
         BeaconField("message_path","IGate message path","WIDE1-1"),
         BeaconField("messages","Local messaging on this port","true",b),
         BeaconField("objects","Object beacons on this port","true",b),
@@ -184,7 +188,12 @@ class PortConfig(val values: Properties) {
     val gateFilter=PacketFilter(text("gate_filter"))
     val isRf=protocol !in PortPreferences.services && protocol !in PortPreferences.gpsProtocols && protocol!="Weather"
     val canTransmit=flag("transmit") && protocol !in PortPreferences.readOnly
-    fun path(key: String)=text(key).split(',').map {it.trim()}.filter {it.isNotEmpty()}
+    val plan=org.aprsfoundation.core.RadioPlan(values.getProperty("rf_ssid","").trim(),
+        values.getProperty("message_paths",""),values.getProperty("message_choice","0").toInt(),values.getProperty("report_paths",""))
+    fun path(key: String):List<String> {
+        val base=text(key).split(',').map {it.trim()}.filter {it.isNotEmpty()}
+        return if(key=="message_path")plan.message(base) else base
+    }
     init {
         require(name.isNotBlank() && name.length<=64 && protocol in PortPreferences.protocols)
         require(text("transport") in PortPreferences.transports)

@@ -220,7 +220,9 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             delay(config.number("command_delay_ms").toLong())
         } finally {expected=null}
     }
-    suspend fun transmit(value: RadioPacket): Boolean=withContext(Dispatchers.IO) {writes.withLock {
+    private var reportCount=0L
+    suspend fun transmit(packet: RadioPacket,rotate:Boolean=false): Boolean=withContext(Dispatchers.IO) {writes.withLock {
+        val value=if(rotate)packet.copy(path=config.plan.report(packet.path,reportCount)) else packet
         if(!ready || !config.canTransmit) return@withLock false
         if(config.protocol in PortPreferences.services) {
             val sent=runCatching {service?.send(value)==true}.getOrDefault(false)
@@ -253,6 +255,7 @@ class DevicePort(val config: PortConfig, parent: CoroutineScope,
             }
             lastTransmit=System.currentTimeMillis()
             transmissions.addLast(lastTransmit)
+            if(rotate)reportCount++
             recordWrite(value)
             true
         } catch(cancelled: CancellationException) {throw cancelled}

@@ -1163,6 +1163,9 @@ private data class MessageGroup(val server:String,val name:String)
     var call by remember {mutableStateOf(model.settings.getProperty("callsign",""))}
     var pass by remember {mutableStateOf(model.settings.getProperty("passcode",""))}
     var manual by remember {mutableStateOf(ConnectionSetup.problem(call,pass)==null)}
+    var legacy by remember {mutableStateOf<LegacyImport?>(null)}
+    var extra by remember {mutableStateOf(true)}
+    var devices by remember {mutableStateOf(true)}
     var imported by remember {mutableStateOf(false)}
     var importedPosition by remember {mutableStateOf(false)}
     var importedAltitude by remember {mutableStateOf<Double?>(null)}
@@ -1199,20 +1202,33 @@ private data class MessageGroup(val server:String,val name:String)
             HelpText("Station setup",fontSize=22.sp)
             ScrollableForm(Modifier.weight(1f).fillMaxWidth()) {
             HelpButton("Choose the XML saved by APRSIS32",onClick={
-                val picker=javax.swing.JFileChooser().apply {fileFilter=javax.swing.filechooser.FileNameExtensionFilter("APRSIS32 settings (*.xml)","xml")}
+                val picker=javax.swing.JFileChooser(model.directory.toFile()).apply {fileSelectionMode=javax.swing.JFileChooser.FILES_AND_DIRECTORIES;dialogTitle="Choose APRSIS32.xml, APRSISCE.xml or its folder";fileFilter=javax.swing.filechooser.FileNameExtensionFilter("APRSIS32 settings (*.xml, *.bak)","xml","bak")}
                 if(picker.showOpenDialog(window)==javax.swing.JFileChooser.APPROVE_OPTION) {
                     try {
-                        val profile=readLegacyLogin(picker.selectedFile.toPath())
+                        val plan=previewLegacy(picker.selectedFile.toPath(),model.ports,model.entities)
+                        legacy=plan
+                        val profile=plan.login
+                        host=model.settings.getProperty("endpoint")
+                        lat=model.settings.getProperty("latitude");lon=model.settings.getProperty("longitude")
                         call=profile.call;pass=profile.pass;receiveOnly=profile.receiveOnly
                         importedAltitude=profile.altitudeMeters
                         profile.endpoint?.let {host=it;preset=presets.indexOfFirst {server->server.endpoint==it}}
                         importedPosition=profile.latitude!=null && profile.longitude!=null
                         if(profile.latitude!=null && profile.longitude!=null){lat=profile.latitude.toString();lon=profile.longitude.toString()}
                         imported=true;manual=false;validation="";importMessage=""
-                    } catch(e:Exception) {importMessage=if(e is IllegalArgumentException && e.message in listOf("Choose an APRSIS32 XML file under 32 MB.","Choose an APRSIS32 configuration XML file.","This XML has no usable station callsign.","The saved APRS-IS passcode is invalid. Use manual setup.")) e.message.orEmpty() else "Unable to import this APRSIS32 configuration. Check the file or use manual setup."}
+                    } catch(e:Exception) {legacy=null;imported=false;manual=false;importMessage=if(e is IllegalArgumentException && e.message in listOf("Choose an APRSIS32 XML file under 32 MB.","Choose an APRSIS32 configuration XML file.","This XML has no usable station callsign.","The saved APRS-IS passcode is invalid. Use manual setup.")) e.message.orEmpty() else "Choose a single valid APRSIS32.xml or APRSISCE.xml from the original folder. If both exist, select the file directly."}
                 }
             }){HelpText("Import APRSIS32 settings…")}
-            HelpText("Import your callsign, APRS-IS passcode, server and receive-area coordinates. Radio ports and beacon settings are configured separately.",fontSize=12.sp)
+            HelpText("Choose the original APRSIS32 folder or XML. Nothing changes until Save & connect. The XML stays untouched and your current settings.toml is backed up.",fontSize=12.sp)
+            legacy?.let {plan->
+                HelpText(plan.file.fileName.toString()+" · Station login and receive center",fontWeight=FontWeight.Bold)
+                Row {HelpCheckbox("Include compatible preferences",extra,{extra=it});HelpText("Import compatible preferences ("+plan.changes.size+")")}
+                if(extra) HelpText(plan.changes.keys.joinToString()+". Verify position, filter, beacon and status before connecting.",fontSize=12.sp)
+                Row {HelpCheckbox("Add new disabled devices and objects",devices,{devices=it});HelpText("Add "+plan.ports.size+" ports and "+plan.objects.size+" objects, disabled for review")}
+                if(devices)HelpText((plan.ports+plan.objects).joinToString {it.getProperty("name")},fontSize=12.sp)
+                HelpText("Existing ports and objects stay unchanged. Review GPS, paths, timing, maps and unsupported options manually.",fontSize=12.sp)
+                if(plan.notes.isNotEmpty()) HelpText(plan.notes.take(12).joinToString("\n")+if(plan.notes.size>12)"\nMore skipped entries: "+(plan.notes.size-12) else "",fontSize=12.sp)
+            }
             if(importMessage.isNotBlank()) HelpText(importMessage,color=MaterialTheme.colors.error)
             if(imported && !manual) HelpText("$call · "+(if(receiveOnly) "Receive only" else "Saved passcode loaded")+" · $host")
             if(!manual) HelpTextButton("Enter or edit station settings",onClick={manual=true}){HelpText(if(imported) "Edit imported settings" else "Enter settings manually")}
@@ -1294,7 +1310,8 @@ private data class MessageGroup(val server:String,val name:String)
                 if(validation.isBlank() && runCatching {AprsEndpoint.parse(host)}.isFailure) validation="Enter a valid APRS-IS server hostname and port, or choose a server from the list."
                 if(validation.isBlank() && runCatching {MapLocation(lat.toDouble(),lon.toDouble())}.isFailure) validation="Enter a valid receive-area center and check its decoded coordinates."
                 if(validation.isBlank()) {
-                    if(model.connect(call,credential,host,lat.toDoubleOrNull()?:Double.NaN,lon.toDoubleOrNull()?:Double.NaN,true,importFixedPosition=importedPosition,importAltitudeMeters=importedAltitude)) dismiss()
+                    if(model.connect(call,credential,host,lat.toDoubleOrNull()?:Double.NaN,lon.toDoubleOrNull()?:Double.NaN,true,importFixedPosition=importedPosition,importAltitudeMeters=importedAltitude,
+                        migration=legacy?.let {LegacySelection(if(extra)it.changes else emptyMap(),if(devices)it.ports else emptyList(),if(devices)it.objects else emptyList())})) dismiss()
                     else validation=model.error.value
                 }
             }){HelpText("Save & connect")}}

@@ -101,7 +101,7 @@ internal class PortWorkspaceDraft(settings: Properties, ports: List<Properties>,
         val login=port.values["service_call"].orEmpty()
         val filter=port.values["service_filter"].orEmpty()
         val keep=setOf("name","enabled","device","endpoint","baud","transport","notes","frequency_mhz",
-            "transmit","beacon_path","message_path")
+            "transmit","beacon_path","message_path","rf_ssid","message_paths","message_choice","report_paths")
         seed.filterKeys {it !in keep}.forEach {(key,value)->port.values[key]=value}
         if(protocol=="APRS-IS feed") {
             port.values["service_call"]=login.takeIf {org.aprsfoundation.core.AprsProtocol.validCallsign(it)}

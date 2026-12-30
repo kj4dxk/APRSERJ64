@@ -7,10 +7,10 @@ import org.aprsfoundation.core.AprsEndpoint
 
 internal data class LegacyPorts(val ports:List<Properties>,val skipped:List<String>,val objects:List<Properties> = emptyList(),val altitudeMeters:Double? = null)
 
-internal fun readLegacyPorts(path:Path):LegacyPorts {
-    val root=readLegacyRoot(path)
+internal fun readLegacyPorts(path:Path)=readLegacyPorts(readLegacyRoot(path))
+internal fun readLegacyPorts(root:Element):LegacyPorts {
     val nodes=root.getElementsByTagName("RFPort")
-    require(nodes.length<=32){"The XML contains more than 32 radio ports"}
+    require(nodes.length<=1024){"Too many radio ports"}
     val imported=mutableListOf<Properties>();val skipped=mutableListOf<String>()
     for(index in 0 until nodes.length) {
         val element=nodes.item(index) as Element

@@ -219,8 +219,19 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
         }
         startBeacons(current,account.value)
     }
-    fun connect(call: String, password: String, endpoint: String, latitude: Double, longitude: Double, autoConnect: Boolean = true, importFixedPosition: Boolean = false, importAltitudeMeters:Double? = null): Boolean {
+    fun connect(call: String, password: String, endpoint: String, latitude: Double, longitude: Double, autoConnect: Boolean = true, importFixedPosition: Boolean = false, importAltitudeMeters:Double? = null, migration:LegacySelection?=null): Boolean {
+        val before=Properties().apply {putAll(settings)}
+        val oldPorts=store.ports
+        val oldObjects=store.entities
+        var committed=false
         try {
+            if(migration!=null) {
+                val file=directory.resolve("settings.toml")
+                if(Files.exists(file)) Files.copy(file,directory.resolve("settings-before-aprsis32-"+System.currentTimeMillis()+".toml"))
+                settings.putAll(migration.values)
+                store.ports=oldPorts+migration.ports
+                store.entities=oldObjects+migration.objects
+            }
             val address = AprsEndpoint.parse(endpoint)
             val config = AprsIsConfig(ConnectionSetup.normalizedCall(call),password.trim().ifBlank { "-1" },address.host,address.port,
                 latitude,longitude,radiusKm=settings.getProperty("radiusKm").toInt(),application="APRSERJ64",applicationVersion=AppVersion.value,
@@ -237,12 +248,18 @@ class AppModel(val directory: Path, demoMode: Boolean = false) : AutoCloseable {
             }
             settings.setProperty("latitude",latitude.toString()); settings.setProperty("longitude",longitude.toString())
             store.save()
+            committed=true
+            if(migration!=null) {settingsRevision.value++;refreshReceiveFilter()}
             if(oldWeather!=weatherIdentity(settings)) archive.retireWeather(oldWeather)
             disconnect()
             fullFeed.configure(settings)
             start(config)
             return true
-        } catch (_: Exception) { error.value = "Check connection settings and that this folder is writable."; return false }
+        } catch (_: Exception) {
+            if(!committed){settings.clear();settings.putAll(before);store.ports=oldPorts;store.entities=oldObjects}
+            error.value=if(committed)"Settings saved. Check the connection." else if(migration!=null)"Import not saved. Check login and folder access or deselect optional settings and retry." else "Check connection settings and that this folder is writable."
+            return false
+        }
     }
     fun connectSaved() {
         if(!settings.getProperty("autoConnect", "true").toBoolean()) return

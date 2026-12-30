@@ -24,6 +24,7 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
     private val localHeard=java.util.concurrent.ConcurrentHashMap<String,Pair<Int,Long>>()
     private val maximumHops=values.getProperty("radio.maximum_hops").toInt()
     private val heardHours=java.util.concurrent.ConcurrentHashMap<String,LongArray>()
+    private val replies=java.util.concurrent.ConcurrentHashMap<String,Pair<String,Long>>()
     private val heardForChat=java.util.concurrent.ConcurrentHashMap<String,Pair<String,Long>>()
     private val heardMillis=values.getProperty("radio.heard_seconds").toLong()*1000
     @Volatile private var devices: Map<String,DevicePort> = emptyMap()
@@ -80,7 +81,14 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
                 if(heardForChat.size>values.getProperty("radio.maximum_entries").toInt()) heardForChat.entries.minByOrNull {it.value.second}?.let {heardForChat.remove(it.key,it.value)}
             }
             val messagePacket=if(packet.payload.startsWith('}')) RadioPacket.parse(packet.payload.drop(1)) else packet
-            messagePacket?.let {AprsMessages.parse(it.line())}?.takeIf {it.recipient==call && it.sender!=call}?.let {incoming.send(it)}
+            val identity=device.config.plan.source(call)
+            messagePacket?.let {AprsMessages.parse(it.line())}?.takeIf {it.recipient==identity && it.sender!=identity && it.sender!=call}?.let {
+                if(it.acknowledgement==null && AprsSpatial.heardOnRadio(packet)) {
+                    replies.entries.removeIf {entry->now-entry.value.second>heardMillis}
+                    if(replies.size<4096 || it.sender in replies.keys) replies[it.sender]=name to now
+                }
+                incoming.send(it.copy(recipient=call,replyPort=name))
+            }
             if(!RadioPacket.address(call)) return@withLock
             val config=device.config
             if(config.flag("digipeater") && !config.flag("passall") && !router.duplicate("digi",packet,now)) {
@@ -90,7 +98,7 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
                 }
             }
             val isClient=client
-            if(config.flag("rf_to_is") && !(config.flag("no_gate_me") && packet.source==call) && !config.flag("passall") && isClient?.state?.value==AprsConnectionState.VERIFIED && !router.duplicate("igate",packet,now)) {
+            if(config.flag("rf_to_is") && !(config.flag("no_gate_me") && (packet.source==call || packet.source==identity)) && !config.flag("passall") && isClient?.state?.value==AprsConnectionState.VERIFIED && !router.duplicate("igate",packet,now)) {
                 router.toInternet(packet,config.canTransmit && config.flag("is_to_rf"))?.let {
                     try {isClient.sendGated(call,it);internetTraffic("TX",it);router.transmitted("igate",packet,now)}
                     catch(cancelled: CancellationException) {throw cancelled} catch(_: Exception) { /* No offline queue. */ }
@@ -175,7 +183,7 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
         val device=devices[port]?.takeIf {it.config.flag("messages")}?:return false
         val packet=RadioPacket.parse(line.trimEnd('\r','\n'))?:return false
         if(!device.config.isRf)return recipient?.let {device.replyTo(it,packet)}?:false
-        return device.transmit(packet.copy(path=device.config.path("message_path")))
+        return device.transmit(packet.copy(source=device.config.plan.source(call),path=device.config.path("message_path")))
     }
     suspend fun publishServices(port:String,line:String) {
         val packet=RadioPacket.parse(line)?:return
@@ -185,6 +193,13 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
     override fun canSend()=client?.canSend()==true || RadioPacket.address(call) && devices.values.any {it.ready && it.config.canTransmit && it.config.flag("messages")}
     override suspend fun sendMessage(account: String, recipient: String, text: String, id: String) {
         check(account==call);sendChat(recipient,AprsMessages.packet(account,recipient,text,id))
+    }
+    override suspend fun acknowledgeReceived(account:String,message:AprsMessage) {
+        val port=message.replyPort ?: return super.acknowledgeReceived(account,message)
+        val device=devices[port] ?: return
+        if(!device.config.isRf || !device.config.flag("messages") || !device.config.canTransmit)return
+        val id=message.acknowledgementId ?: message.id ?: return
+        check(device.transmit(AprsTnc.acknowledge(device.config.plan.source(account),message.sender,id,device.config.path("message_path"))))
     }
     override suspend fun acknowledge(account: String, recipient: String, id: String) {
         check(account==call);sendChat(recipient,AprsMessages.ack(account,recipient,id))
@@ -202,17 +217,19 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
             return
         }
         val candidates=devices.values.filter {it.config.isRf && route!="is" && it.ready && it.config.canTransmit && it.config.flag("messages")}
-        val heard=heardForChat[recipient]?.takeIf {System.currentTimeMillis()-it.second in 0..heardMillis}
+        val preferred=replies[recipient]?.takeIf {System.currentTimeMillis()-it.second in 0..heardMillis}
+        val heard=preferred ?: heardForChat[recipient]?.takeIf {System.currentTimeMillis()-it.second in 0..heardMillis}
         val device=candidates.firstOrNull {it.config.name==heard?.first}
         val packet=requireNotNull(RadioPacket.parse(line.trimEnd('\r','\n')))
-        if(device!=null) {check(device.transmit(packet.copy(path=device.config.path("message_path"))));return}
+        if(device!=null) {check(device.transmit(packet.copy(source=device.config.plan.source(call),path=device.config.path("message_path"))));return}
+        check(preferred==null || route=="is") {"Receiving port is unavailable for replies"}
         val connection=client
         if(route!="rf" && connection?.canSend()==true) {
             // Message framing is already validated above, including its APRS destination.
             connection.sendBroadcast(call,line);internetTraffic("TX",line);return
         }
         val fallback=checkNotNull(candidates.firstOrNull()) {"No messaging output"}
-        check(fallback.transmit(packet.copy(path=fallback.config.path("message_path"))))
+        check(fallback.transmit(packet.copy(source=fallback.config.plan.source(call),path=fallback.config.path("message_path"))))
     }
     fun beaconAvailable(useIs: Boolean, useRf: Boolean)=
         useIs && client?.canSend()==true || useRf && devices.values.any {
@@ -239,7 +256,10 @@ class RadioPorts(val call: String, values: Properties, configs: List<Properties>
             val objectReport=packet.payload.firstOrNull() in listOf(';',')')
             if(selected.isNotEmpty() && name !in selected || !device.config.flag(if(objectReport) "objects" else "beacon")) continue
             val path=rfPath?.split(',')?.filter {it.isNotBlank()} ?: device.config.path("beacon_path")
-            if(device.transmit(packet.copy(path=path))) sent=true
+            val station=device.config.isRf && packet.source==call && !objectReport
+            val rotate=station && rfPath==null && packet.payload.firstOrNull() in listOf('!', '=', '/', '@', '>', '_')
+            val source=if(station)device.config.plan.source(call) else packet.source
+            if(device.transmit(packet.copy(source=source,path=path),rotate)) sent=true
         }
         return sent
     }

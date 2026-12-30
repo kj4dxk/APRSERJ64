@@ -11,6 +11,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import org.aprsfoundation.core.*
 import kotlin.test.*
 
@@ -47,6 +48,37 @@ class MobileRadioIntegrationTest {
             result
         }
 
+    @Test fun profileRoutingAndRotation():Unit=runBlocking {
+        val home=Files.createTempDirectory("profile-radio").also(PortableHome::prepare)
+        val settings=SettingsStore(home).values
+        listener().use { hf -> listener().use { vhf ->
+            val profile=port("HF",hf).apply {
+                setProperty("rf_ssid","14");setProperty("report_paths","DIRECT;WIDE1-1;TEST")
+                setProperty("message_paths","TEST;DIRECT");setProperty("message_choice","1")
+            }
+            RadioPorts("N0ABC-8",settings,listOf(port("VHF",vhf),profile),this).use { radio ->
+                accept(hf).use { h -> accept(vhf).use { v ->
+                    h.send(Kiss.encode(AprsTnc.message("N1ABC","N0ABC-14","hi","81",emptyList()),0))
+                    val msg=withTimeout(8000){radio.messages.first()}
+                    assertEquals("N0ABC-8",msg.recipient)
+                    v.send(Kiss.encode(RadioPacket("N1ABC","APRS",emptyList(),">other band"),0))
+                    await {radio.statuses.value.any {it.name=="VHF" && it.received>0}}
+                    radio.acknowledgeReceived("N0ABC-8",msg)
+                    val ack=h.readKiss(0){true}
+                    assertEquals("N0ABC-14",ack.source);assertEquals(listOf("TEST"),ack.path)
+                    delay(150)
+                    radio.sendMessage("N0ABC-8","N1ABC","reply","93")
+                    assertEquals("N0ABC-14",h.readKiss(0){true}.source)
+                    for(path in listOf("","WIDE1-1","TEST","")){
+                        delay(150)
+                        assertTrue(radio.broadcast("N0ABC-8>APRS:>test",false,true,listOf("HF")))
+                        assertEquals(path,h.readKiss(0){true}.path.joinToString())
+                    }
+                    assertEquals(0,v.getInputStream().available())
+                } }
+            }
+        } }
+    }
     @Test fun simultaneousBandsUseSeparateKissPorts(): Unit = runBlocking {
         val home=Files.createTempDirectory("dual-band-").also(PortableHome::prepare)
         listener().use { hf -> listener().use { vhf ->

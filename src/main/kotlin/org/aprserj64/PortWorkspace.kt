@@ -465,8 +465,8 @@ private fun wires(draft: PortWorkspaceDraft,p: PortDraft,palette: WireColors): L
                 HelpTextButton(UiHelp.action("Choose which objects use this port →"),onClick=objects) {HelpText("Choose which objects use this port →")}
                 if(draft.values["beacon.enabled"]!="true") HelpTextButton(UiHelp.action("Enable the master beacon switch"),onClick={draft.change {draft.values["beacon.enabled"]="true"}}) {HelpText("Enable the master beacon switch")}
                 if(draft.values["beacon.radio"]!="true") HelpTextButton(UiHelp.action("Enable station beacon output to RF"),onClick={draft.change {draft.values["beacon.radio"]="true"}}) {HelpText("Enable station beacon output to RF")}
-                PortPreferences.fields.filter {it.key in listOf("beacon_path","message_path")}.forEach {f->WorkspaceField(f,port.values[f.key].orEmpty()) {draft.set(port.id,f.key,it)}}
-                HelpText("Blank path sends directly. The prefilled paths allow nearby digipeaters to relay your packets.",fontSize=11.sp,color=WorkspaceMuted)
+                PortPreferences.fields.filter {it.key in listOf("beacon_path","message_path","rf_ssid","message_paths","message_choice","report_paths")}.forEach {f->WorkspaceField(f,port.values[f.key].orEmpty()) {draft.set(port.id,f.key,it)}}
+                HelpText("Example: DIRECT;WIDE1-1;WIDE2-1. Number presets from 1. Blank rotation uses the beacon path. Reports advance after a successful write. Replies prefer the receiving radio.",fontSize=11.sp,color=WorkspaceMuted)
             } else HelpText("This profile receives only; RF transmit routes are unavailable.",fontSize=12.sp,color=WorkspaceMuted)
             if(port.protocol in rawRadioProtocols) {
                 Divider(Modifier.padding(vertical=6.dp))

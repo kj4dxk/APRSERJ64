@@ -1,6 +1,4 @@
-APRSERJ64 2026.12.28.2013
+APRSERJ64 2026.12.29.2032
 
-- In Radio & GPS ports, use + Add port twice to set up HF KISS and VHF KISS. Existing profiles also get these choices.
-- Each preset starts receive-only with Internet gating off. HF starts with no digipeater path. Set separate modem endpoints or distinct channels on a multi-client KISS server.
-- Verified simultaneous reception and independent reconnection with simulated modems. Physical radios, VARA HF and KAM Plus command switching have not been tested.
-- Replace APRSERJ64.exe in the existing folder to keep your settings.
+- Configure → Station login → Import APRSIS32 settings accepts a folder or XML file. Preview compatible preferences, radio ports and objects before saving. Existing port and object names are preserved. Review new ports and objects before enabling them. The original XML stays untouched and existing settings.toml is backed up.
+- Configure per-port SSIDs, saved message paths and up to three rotating report paths. Use DIRECT for no hops and separate choices with semicolons. Replies and acknowledgments use the receiving radio for recent direct messages. Check transmit permissions and paths with your own hardware.
