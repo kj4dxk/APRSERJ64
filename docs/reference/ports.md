@@ -28,6 +28,10 @@ Each `[[ports]]` table defines one entry. The default column shows schema values
 | `is_to_rf` | `true` | Gate messages to local RF stations |
 | `beacon` | `true` | Station beacon on this port |
 | `beacon_path` | `WIDE1-1,WIDE2-1` | Beacon path |
+| `rf_ssid` | (empty) | Station SSID on this radio (blank inherits login) |
+| `message_paths` | (empty) | Message presets · separate paths with ; (DIRECT for no hops) |
+| `message_choice` | `0` | Message preset (0 uses normal path) |
+| `report_paths` | (empty) | Rotate 1–3 position, status and WX paths · separate with ; |
 | `message_path` | `WIDE1-1` | IGate message path |
 | `messages` | `true` | Local messaging on this port |
 | `objects` | `true` | Object beacons on this port |
